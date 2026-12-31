@@ -1,11 +1,15 @@
 """
-Security Module - JWT Authentication and Password Hashing
+Security Module - JWT Authentication, Password Hashing, and Field Encryption
 """
 
+import base64
+import hashlib
 import os
 from datetime import datetime, timedelta
+from typing import Any
 
 # Load environment variables
+from cryptography.fernet import Fernet, InvalidToken
 from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
@@ -36,6 +40,39 @@ class Token(BaseModel):
 
 class TokenData(BaseModel):
     user_id: int | None = None
+
+
+def _get_fernet() -> Fernet:
+    raw_secret = (
+        os.getenv("FIELD_ENCRYPTION_KEY")
+        or os.getenv("ENCRYPTION_KEY")
+        or SECRET_KEY
+    ).encode("utf-8")
+    try:
+        Fernet(raw_secret)
+        key = raw_secret
+    except Exception:
+        key = base64.urlsafe_b64encode(hashlib.sha256(raw_secret).digest())
+    return Fernet(key)
+
+
+def encrypt_sensitive(value: str | None) -> str | None:
+    """Encrypt sensitive string data for storage."""
+    if value is None or value == "":
+        return value
+    token = _get_fernet().encrypt(value.encode("utf-8")).decode("utf-8")
+    return f"enc::{token}"
+
+
+def decrypt_sensitive(value: str | None) -> str | None:
+    """Decrypt sensitive string data; returns original value if unencrypted/legacy."""
+    if value is None or value == "":
+        return value
+    raw = value[5:] if value.startswith("enc::") else value
+    try:
+        return _get_fernet().decrypt(raw.encode("utf-8")).decode("utf-8")
+    except (InvalidToken, ValueError):
+        return value
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -127,8 +164,8 @@ async def get_current_active_user(
 class RateLimiter:
     """Simple in-memory rate limiter (use Redis in production)."""
 
-    def __init__(self):
-        self.requests: dict = {}
+    def __init__(self) -> None:
+        self.requests: dict[str, list[float]] = {}
 
     def is_allowed(self, key: str, limit: int, window: int) -> bool:
         """Check if request is allowed."""
@@ -138,7 +175,6 @@ class RateLimiter:
         if key not in self.requests:
             self.requests[key] = []
 
-        # Clean old requests
         self.requests[key] = [t for t in self.requests[key] if now - t < window]
 
         if len(self.requests[key]) >= limit:
@@ -163,10 +199,10 @@ class RateLimiter:
 rate_limiter = RateLimiter()
 
 
-def rate_limit(limit: int = 100, window: int = 60, key_func=None):
+def rate_limit(limit: int = 100, window: int = 60, key_func: Any = None):
     """Dependency for rate limiting."""
 
-    async def limiter(request: Request, user: User = Depends(get_current_user)):
+    async def limiter(request: Request, user: User = Depends(get_current_user)) -> User:
         if key_func:
             key = key_func(request, user)
         else:
