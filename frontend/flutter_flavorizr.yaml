@@ -1,0 +1,23 @@
+flavorizr:
+  flavors:
+    customer:
+      app:
+        name: "YLPay"
+      android:
+        applicationId: "com.ylpay.customer"
+        icon: "assets/icons/customer/icon.png"
+      ios:
+        bundleId: "com.ylpay.customer"
+        icon: "assets/icons/customer/icon.png"
+    admin:
+      app:
+        name: "YLPay Admin"
+      android:
+        applicationId: "com.ylpay.admin"
+        icon: "assets/icons/admin/icon.png"
+      ios:
+        bundleId: "com.ylpay.admin"
+        icon: "assets/icons/admin/icon.png"
+
+  ide: "android_studio"
+  pubspec_name: "ylpay"

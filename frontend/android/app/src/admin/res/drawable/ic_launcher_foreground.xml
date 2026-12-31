@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="432dp"
+    android:height="432dp"
+    android:viewportWidth="432"
+    android:viewportHeight="432">
+  <!-- Background gradient circle -->
+  <path
+      android:fillColor="#1E40AF"
+      android:pathData="M216,216m-216,0a216,216 0,1 1,432 0a216,216 0,1 1,-432 0" />
+  <path
+      android:fillColor="#0F172A"
+      android:pathData="M216,216m-180,0a180,180 0,1 1,360 0a180,180 0,1 1,-360 0" />
+
+  <!-- Shield shape -->
+  <path
+      android:fillColor="#FFFFFF"
+      android:fillAlpha="0.1"
+      android:strokeColor="#FFFFFF"
+      android:strokeAlpha="0.2"
+      android:strokeWidth="8"
+      android:pathData="M216,36 C216,36 216,126 296,126 C336,126 336,216 336,306 C336,396 216,436 216,436 C216,436 96,396 96,306 C96,216 96,126 136,126 C176,126 216,36 216,36 Z" />
+
+  <!-- Y Shape -->
+  <path
+      android:fillColor="#FFFFFF"
+      android:pathData="M166,156 L216,246 M266,156 L216,246 M216,246 L216,326"
+      android:strokeWidth="32"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+
+  <!-- Admin badge (shield with check) -->
+  <path
+      android:fillColor="#10B981"
+      android:fillAlpha="0.9"
+      android:pathData="M216,286 C216,286 216,301 236,301 C246,301 246,316 246,331 C246,346 216,356 216,356 C216,356 186,346 186,331 C186,316 186,301 196,301 C206,301 216,286 216,286 Z" />
+  <path
+      android:fillColor="#FFFFFF"
+      android:pathData="M206,326 L216,336 L226,316"
+      android:strokeWidth="8"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+
+  <!-- Admin text indicator -->
+  <path
+      android:fillColor="#FFFFFF"
+      android:fillAlpha="0.5"
+      android:pathData="M186,376 L246,376 M216,366 L216,386" />
+</vector>

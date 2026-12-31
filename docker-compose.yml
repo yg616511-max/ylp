@@ -1,0 +1,154 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: ylpay-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ylpay}
+      POSTGRES_USER: ${POSTGRES_USER:-ylpay}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ylpay} -d ${POSTGRES_DB:-ylpay}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ylpay-network
+
+  # Redis for Celery and caching
+  redis:
+    image: redis:7-alpine
+    container_name: ylpay-redis
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ylpay-network
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ylpay-backend
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-ylpay}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-ylpay}
+      - REDIS_URL=redis://redis:6379/0
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-super-secret-key-change-in-production}
+      - JWT_ALGORITHM=HS256
+      - JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
+      - AES_KEY=${AES_KEY:-default_aes_key_123456789012345678901234}
+      - AES_SALT=${AES_SALT:-default_salt_123456}
+      - CARD_HASH_SECRET=${CARD_HASH_SECRET:-card_hash_secret_1234567890123456}
+      - PROVIDER_HASH_SECRET=${PROVIDER_HASH_SECRET:-provider_hash_secret_1234567890123456}
+      - BINANCE_API_KEY=${BINANCE_API_KEY}
+      - BINANCE_API_SECRET=${BINANCE_API_SECRET}
+      - HUOBI_API_KEY=${HUOBI_API_KEY}
+      - HUOBI_API_SECRET=${HUOBI_API_SECRET}
+      - WECHAT_APP_ID=${WECHAT_APP_ID}
+      - WECHAT_MCH_ID=${WECHAT_MCH_ID}
+      - WECHAT_API_KEY=${WECHAT_API_KEY}
+      - WECHAT_PRIVATE_KEY_PATH=${WECHAT_PRIVATE_KEY_PATH}
+      - ALIPAY_APP_ID=${ALIPAY_APP_ID}
+      - ALIPAY_PRIVATE_KEY_PATH=${ALIPAY_PRIVATE_KEY_PATH}
+      - ALIPAY_PUBLIC_KEY_PATH=${ALIPAY_PUBLIC_KEY_PATH}
+      - UNIONPAY_MERCHANT_ID=${UNIONPAY_MERCHANT_ID}
+      - UNIONPAY_CERT_PATH=${UNIONPAY_CERT_PATH}
+      - UNIONPAY_PRIVATE_KEY_PATH=${UNIONPAY_PRIVATE_KEY_PATH}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ylpay-network
+    restart: unless-stopped
+
+  # Celery Worker for async tasks
+  celery-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ylpay-celery-worker
+    command: celery -A app.core.celery_app worker --loglevel=info --concurrency=4
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-ylpay}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-ylpay}
+      - REDIS_URL=redis://redis:6379/0
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-super-secret-key-change-in-production}
+      - AES_KEY=${AES_KEY:-default_aes_key_123456789012345678901234}
+      - BINANCE_API_KEY=${BINANCE_API_KEY}
+      - BINANCE_API_SECRET=${BINANCE_API_SECRET}
+      - HUOBI_API_KEY=${HUOBI_API_KEY}
+      - HUOBI_API_SECRET=${HUOBI_API_SECRET}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ylpay-network
+    restart: unless-stopped
+
+  # Celery Beat for scheduled tasks
+  celery-beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ylpay-celery-beat
+    command: celery -A app.core.celery_app beat --loglevel=info --scheduler celery.beat.PersistentScheduler
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-ylpay}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-ylpay}
+      - REDIS_URL=redis://redis:6379/0
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ylpay-network
+    restart: unless-stopped
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: ylpay-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./frontend/build/web:/usr/share/nginx/html:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - backend
+    networks:
+      - ylpay-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  ylpay-network:
+    driver: bridge

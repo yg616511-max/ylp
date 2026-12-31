@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="432dp"
+    android:height="432dp"
+    android:viewportWidth="432"
+    android:viewportHeight="432">
+  <!-- Background gradient circle -->
+  <path
+      android:fillColor="#4F46E5"
+      android:pathData="M216,216m-216,0a216,216 0,1 1,432 0a216,216 0,1 1,-432 0" />
+  <path
+      android:fillColor="#7C3AED"
+      android:pathData="M216,216m-180,0a180,180 0,1 1,360 0a180,180 0,1 1,-360 0" />
+
+  <!-- Shield shape -->
+  <path
+      android:fillColor="#FFFFFF"
+      android:fillAlpha="0.15"
+      android:strokeColor="#FFFFFF"
+      android:strokeAlpha="0.3"
+      android:strokeWidth="8"
+      android:pathData="M216,36 C216,36 216,126 296,126 C336,126 336,216 336,306 C336,396 216,436 216,436 C216,436 96,396 96,306 C96,216 96,126 136,126 C176,126 216,36 216,36 Z" />
+
+  <!-- Y Shape -->
+  <path
+      android:fillColor="#FFFFFF"
+      android:pathData="M166,156 L216,246 M266,156 L216,246 M216,246 L216,326"
+      android:strokeWidth="32"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+
+  <!-- Payment dots -->
+  <circle
+      android:cx="156"
+      android:cy="346"
+      android:r="16"
+      android:fillColor="#FFFFFF"
+      android:fillAlpha="0.7" />
+  <circle
+      android:cx="216"
+      android:cy="346"
+      android:r="16"
+      android:fillColor="#FFFFFF"
+      android:fillAlpha="0.9" />
+  <circle
+      android:cx="276"
+      android:cy="346"
+      android:r="16"
+      android:fillColor="#FFFFFF"
+      android:fillAlpha="0.7" />
+
+  <!-- Customer text (simplified as small indicator) -->
+  <path
+      android:fillColor="#FFFFFF"
+      android:fillAlpha="0.5"
+      android:pathData="M186,386 L246,386 M216,376 L216,396" />
+</vector>
