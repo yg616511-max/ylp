@@ -1,0 +1,35 @@
+name: crime-2019
+on: workflow_dispatch
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and extract
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq aria2 unzip
+          aria2c -x 16 -s 16 -k 1M -o 2019.zip "https://archive.org/download/caipan/2019%E5%B9%B4%E8%A3%81%E5%88%A4%E6%96%87%E4%B9%A6%E6%95%B0%E6%8D%AE.zip"
+          ls -lh 2019.zip
+          python3 - <<'PY'
+          import zipfile, re, json
+          from collections import Counter
+          mc, hc, total = Counter(), Counter(), 0
+          with zipfile.ZipFile("2019.zip") as z:
+              for info in z.infolist():
+                  if info.is_dir(): continue
+                  try: text = z.read(info).decode("utf-8", errors="ignore")
+                  except Exception: continue
+                  for m in re.finditer(r'2019[年\-/](\d{1,2})[月\-/](\d{1,2})', text):
+                      total += 1; mc[int(m.group(1))] += 1
+                  for h in re.finditer(r'(\d{1,2})[时点]', text):
+                      hv = int(h.group(1))
+                      if 0 <= hv <= 23: hc[hv] += 1
+          out = {"year":2019,"total":total,"by_month":dict(sorted(mc.items())),"by_hour":dict(sorted(hc.items()))}
+          json.dump(out, open("time_stats_2019.json","w"), ensure_ascii=False)
+          print(out)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crime-result
+          path: time_stats_2019.json
