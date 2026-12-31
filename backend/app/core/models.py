@@ -3,13 +3,24 @@ Database Models for YLPay
 Extended with fields for exchange integration, state machine, and audit trail.
 """
 
-from sqlalchemy import Column, Integer, String, DateTime, Boolean, Float, Text, ForeignKey, Enum as SQLEnum, Index, UniqueConstraint
-from sqlalchemy.orm import relationship
 from datetime import datetime
-from typing import Optional
-from .db import Base
 
 from app.core.utils.crypto import hash_card_number, hash_provider_user_id
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import relationship
+
+from .db import Base
 
 
 class User(Base):
@@ -26,9 +37,15 @@ class User(Base):
 
     # Relationships
     cards = relationship("Card", back_populates="user", cascade="all, delete-orphan")
-    wallets = relationship("Wallet", back_populates="user", cascade="all, delete-orphan")
-    transactions = relationship("Transaction", back_populates="user", cascade="all, delete-orphan")
-    crypto_orders = relationship("CryptoOrder", back_populates="user", cascade="all, delete-orphan")
+    wallets = relationship(
+        "Wallet", back_populates="user", cascade="all, delete-orphan"
+    )
+    transactions = relationship(
+        "Transaction", back_populates="user", cascade="all, delete-orphan"
+    )
+    crypto_orders = relationship(
+        "CryptoOrder", back_populates="user", cascade="all, delete-orphan"
+    )
 
 
 class Card(Base):
@@ -70,21 +87,23 @@ class Card(Base):
     @classmethod
     def get_last4(cls, card_number: str) -> str:
         """Extract last 4 digits."""
-        digits = ''.join(filter(str.isdigit, card_number))
+        digits = "".join(filter(str.isdigit, card_number))
         return digits[-4:] if len(digits) >= 4 else "****"
 
     @property
-    def cardholder_name(self) -> Optional[str]:
+    def cardholder_name(self) -> str | None:
         """Decrypt and return cardholder name."""
         from app.core.utils.crypto import decrypt_sensitive
+
         if self.cardholder_name_encrypted:
             return decrypt_sensitive(self.cardholder_name_encrypted)
         return None
 
     @cardholder_name.setter
-    def cardholder_name(self, value: Optional[str]) -> None:
+    def cardholder_name(self, value: str | None) -> None:
         """Encrypt and set cardholder name."""
         from app.core.utils.crypto import encrypt_sensitive
+
         if value:
             self.cardholder_name_encrypted = encrypt_sensitive(value)
         else:
@@ -95,7 +114,9 @@ class Wallet(Base):
     __tablename__ = "wallets"
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
-    provider = Column(String(20), nullable=False, index=True)  # "wechat", "alipay", "unionpay"
+    provider = Column(
+        String(20), nullable=False, index=True
+    )  # "wechat", "alipay", "unionpay"
 
     # Hash for duplicate detection (HMAC-SHA256)
     provider_user_id_hash = Column(String(64), nullable=False, index=True)
@@ -115,7 +136,12 @@ class Wallet(Base):
 
     # Unique constraint: one wallet per provider per user
     __table_args__ = (
-        UniqueConstraint('user_id', 'provider', 'provider_user_id_hash', name='uq_user_provider_wallet'),
+        UniqueConstraint(
+            "user_id",
+            "provider",
+            "provider_user_id_hash",
+            name="uq_user_provider_wallet",
+        ),
     )
 
     # ===================== Class Methods =====================
@@ -134,8 +160,12 @@ class Transaction(Base):
     wallet_id = Column(Integer, ForeignKey("wallets.id"), nullable=True, index=True)
     amount = Column(Float, nullable=False)
     currency = Column(String(3), default="CNY", nullable=False)
-    status = Column(String(20), default="pending", index=True, nullable=False)  # pending, processing, completed, failed, cancelled, refunded
-    transaction_type = Column(String(20), default="payment", nullable=False)  # deposit, withdrawal, transfer, payment, refund, fee
+    status = Column(
+        String(20), default="pending", index=True, nullable=False
+    )  # pending, processing, completed, failed, cancelled, refunded
+    transaction_type = Column(
+        String(20), default="payment", nullable=False
+    )  # deposit, withdrawal, transfer, payment, refund, fee
     reference_id = Column(String(100), nullable=True, index=True)
     description = Column(Text, nullable=True)
     fee = Column(Float, default=0.0, nullable=False)
@@ -193,7 +223,9 @@ class CryptoOrder(Base):
 
     # Timestamps
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, index=True)
+    updated_at = Column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, index=True
+    )
     submitted_at = Column(DateTime, nullable=True)
     filled_at = Column(DateTime, nullable=True)
     withdrawal_initiated_at = Column(DateTime, nullable=True)
@@ -206,22 +238,29 @@ class CryptoOrder(Base):
 
     # Relationship
     user = relationship("User", back_populates="crypto_orders")
-    audit_logs = relationship("CryptoOrderAuditLog", back_populates="order", order_by="CryptoOrderAuditLog.created_at")
+    audit_logs = relationship(
+        "CryptoOrderAuditLog",
+        back_populates="order",
+        order_by="CryptoOrderAuditLog.created_at",
+    )
 
     # Indexes
     __table_args__ = (
-        Index('ix_crypto_order_user_status', 'user_id', 'status'),
-        Index('ix_crypto_order_exchange_order', 'exchange_order_id'),
-        Index('ix_crypto_order_withdrawal', 'withdrawal_id'),
+        Index("ix_crypto_order_user_status", "user_id", "status"),
+        Index("ix_crypto_order_exchange_order", "exchange_order_id"),
+        Index("ix_crypto_order_withdrawal", "withdrawal_id"),
     )
 
 
 class CryptoOrderAuditLog(Base):
     """Audit log for crypto order state transitions."""
+
     __tablename__ = "crypto_order_audit_log"
 
     id = Column(Integer, primary_key=True, index=True)
-    order_id = Column(Integer, ForeignKey("crypto_orders.id"), nullable=False, index=True)
+    order_id = Column(
+        Integer, ForeignKey("crypto_orders.id"), nullable=False, index=True
+    )
     from_state = Column(String(30), nullable=False)
     to_state = Column(String(30), nullable=False)
     trigger = Column(String(30), nullable=False)
@@ -234,6 +273,7 @@ class CryptoOrderAuditLog(Base):
 
 class Config(Base):
     """Global configuration key-value store."""
+
     __tablename__ = "config"
     key = Column(String(100), primary_key=True)
     value = Column(Text, nullable=False)
@@ -245,6 +285,7 @@ class Config(Base):
 
 
 # ===================== Helper Functions =====================
+
 
 def get_crypto_order_status_enum():
     """Return valid status values for CryptoOrder."""

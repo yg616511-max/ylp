@@ -16,19 +16,24 @@ import json
 import logging
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Dict, Optional, Any, Callable, List, Union
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from typing import Any
+
 from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
 
 logger = logging.getLogger(__name__)
 
 
 # ===================== Base Classes =====================
 
+
 class CallbackVerificationError(Exception):
-    def __init__(self, message: str, provider: str = None, code: str = None):
+    def __init__(
+        self, message: str, provider: str | None = None, code: str | None = None
+    ):
         super().__init__(message)
         self.provider = provider
         self.code = code
@@ -51,7 +56,7 @@ class VerificationResult:
     valid: bool
     provider: str
     event_type: str
-    payload: Dict
+    payload: dict
     verified_at: float = None
     error: str = None
 
@@ -63,20 +68,21 @@ class VerificationResult:
 class CallbackVerifier(ABC):
     """Abstract base class for callback verifiers."""
 
-    def __init__(self, config: Dict[str, Any]):
+    def __init__(self, config: dict[str, Any]):
         self.config = config
         self.seen_nonces: set = set()  # For replay protection
         self.max_nonce_age = 300  # 5 minutes
 
     @abstractmethod
-    def verify(self, body: str, headers: Dict[str, str]) -> Union[bool, VerificationResult]:
+    def verify(self, body: str, headers: dict[str, str]) -> bool | VerificationResult:
         """Verify callback. Sync version for test compatibility. Returns True on success."""
-        pass
 
-    async def verify_async(self, headers: Dict[str, str], body: bytes) -> VerificationResult:
+    async def verify_async(
+        self, headers: dict[str, str], body: bytes
+    ) -> VerificationResult:
         """Async version for production use."""
         if isinstance(body, bytes):
-            body_str = body.decode('utf-8')
+            body_str = body.decode("utf-8")
         else:
             body_str = body
         result = self.verify(body_str, headers)
@@ -87,9 +93,11 @@ class CallbackVerifier(ABC):
             # This is a fallback - production code should use the full verify flow
             return VerificationResult(
                 valid=True,
-                provider=self.__class__.__name__.replace("CallbackVerifier", "").lower(),
+                provider=self.__class__.__name__.replace(
+                    "CallbackVerifier", ""
+                ).lower(),
                 event_type="unknown",
-                payload={}
+                payload={},
             )
         else:
             raise CallbackVerificationError("Verification failed")
@@ -110,12 +118,11 @@ class CallbackVerifier(ABC):
 
 # ===================== Utility Functions =====================
 
+
 def generate_hmac(payload: str, secret: str) -> str:
     """Generate HMAC-SHA256 signature."""
     return hmac.new(
-        secret.encode('utf-8'),
-        payload.encode('utf-8'),
-        hashlib.sha256
+        secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
     ).hexdigest()
 
 
@@ -126,6 +133,7 @@ def verify_hmac(payload: str, secret: str, signature: str) -> bool:
 
 
 # ===================== Binance Callback Verifier =====================
+
 
 class BinanceCallbackVerifier(CallbackVerifier):
     """
@@ -138,10 +146,20 @@ class BinanceCallbackVerifier(CallbackVerifier):
         super().__init__(kwargs)
         self.api_secret = api_secret
 
-    def verify(self, body: str, headers: Dict[str, str]) -> Union[bool, VerificationResult]:
+    def verify(self, body: str, headers: dict[str, str]) -> bool | VerificationResult:
         # Test expects X-MBX-SIGNATURE header
-        signature = headers.get("X-MBX-SIGNATURE") or headers.get("x-mbx-signature") or headers.get("X-Binance-Signature") or headers.get("x-binance-signature")
-        timestamp_str = headers.get("X-MBX-TIMESTAMP") or headers.get("x-mbx-timestamp") or headers.get("X-Binance-Timestamp") or headers.get("x-binance-timestamp")
+        signature = (
+            headers.get("X-MBX-SIGNATURE")
+            or headers.get("x-mbx-signature")
+            or headers.get("X-Binance-Signature")
+            or headers.get("x-binance-signature")
+        )
+        timestamp_str = (
+            headers.get("X-MBX-TIMESTAMP")
+            or headers.get("x-mbx-timestamp")
+            or headers.get("X-Binance-Timestamp")
+            or headers.get("x-binance-timestamp")
+        )
 
         if not signature:
             raise InvalidSignatureError("Missing signature", provider="binance")
@@ -156,11 +174,15 @@ class BinanceCallbackVerifier(CallbackVerifier):
             try:
                 timestamp = int(timestamp_str)
             except ValueError:
-                raise InvalidSignatureError("Invalid timestamp format", provider="binance")
+                raise InvalidSignatureError(
+                    "Invalid timestamp format", provider="binance"
+                )
 
             # Check timestamp
             if not self._check_timestamp(timestamp):
-                raise ExpiredCallbackError("Timestamp out of tolerance", provider="binance")
+                raise ExpiredCallbackError(
+                    "Timestamp out of tolerance", provider="binance"
+                )
 
         # Check replay (use signature as nonce if no timestamp)
         nonce = f"{timestamp}:{signature}" if timestamp else signature
@@ -173,7 +195,7 @@ class BinanceCallbackVerifier(CallbackVerifier):
 
         # Parse payload
         try:
-            payload = json.loads(body)
+            json.loads(body)
         except json.JSONDecodeError:
             raise InvalidSignatureError("Invalid JSON payload", provider="binance")
 
@@ -182,18 +204,25 @@ class BinanceCallbackVerifier(CallbackVerifier):
 
 # ===================== Huobi Callback Verifier =====================
 
+
 class HuobiCallbackVerifier(CallbackVerifier):
     """
     Huobi/HTX webhook verification.
     Uses HMAC-SHA256 with webhook secret.
     """
 
-    def __init__(self, api_secret: str = None, webhook_secret: str = None, **kwargs):
+    def __init__(
+        self, api_secret: str | None = None, webhook_secret: str | None = None, **kwargs
+    ):
         super().__init__(kwargs)
         self.webhook_secret = webhook_secret or api_secret
 
-    def verify(self, body: str, headers: Dict[str, str]) -> VerificationResult:
-        signature = headers.get("Signature") or headers.get("X-Huobi-Signature") or headers.get("x-huobi-signature")
+    def verify(self, body: str, headers: dict[str, str]) -> VerificationResult:
+        signature = (
+            headers.get("Signature")
+            or headers.get("X-Huobi-Signature")
+            or headers.get("x-huobi-signature")
+        )
 
         if not signature:
             raise InvalidSignatureError("Missing signature", provider="huobi")
@@ -203,7 +232,7 @@ class HuobiCallbackVerifier(CallbackVerifier):
             raise InvalidSignatureError("Invalid signature", provider="huobi")
 
         try:
-            payload = json.loads(body)
+            json.loads(body)
         except json.JSONDecodeError:
             raise InvalidSignatureError("Invalid JSON payload", provider="huobi")
 
@@ -212,6 +241,7 @@ class HuobiCallbackVerifier(CallbackVerifier):
 
 # ===================== WeChat Pay Callback Verifier =====================
 
+
 class WeChatPayCallbackVerifier(CallbackVerifier):
     """
     WeChat Pay callback verification.
@@ -219,8 +249,15 @@ class WeChatPayCallbackVerifier(CallbackVerifier):
     Headers: Wechatpay-Signature, Wechatpay-Timestamp, Wechatpay-Nonce, Wechatpay-Serial
     """
 
-    def __init__(self, mch_id: str = None, private_key: str = None, public_key: str = None,
-                 private_key_pem: str = None, platform_certs: Dict[str, str] = None, **kwargs):
+    def __init__(
+        self,
+        mch_id: str | None = None,
+        private_key: str | None = None,
+        public_key: str | None = None,
+        private_key_pem: str | None = None,
+        platform_certs: dict[str, str] | None = None,
+        **kwargs,
+    ):
         super().__init__(kwargs)
         self.merchant_id = mch_id
 
@@ -229,8 +266,7 @@ class WeChatPayCallbackVerifier(CallbackVerifier):
         if pk:
             try:
                 self.private_key = serialization.load_pem_private_key(
-                    pk.encode('utf-8'),
-                    password=None
+                    pk.encode("utf-8"), password=None
                 )
             except Exception:
                 self.private_key = None
@@ -241,7 +277,7 @@ class WeChatPayCallbackVerifier(CallbackVerifier):
         if public_key:
             try:
                 self.public_key = serialization.load_pem_public_key(
-                    public_key.encode('utf-8')
+                    public_key.encode("utf-8")
                 )
             except Exception:
                 self.public_key = None
@@ -253,23 +289,29 @@ class WeChatPayCallbackVerifier(CallbackVerifier):
         certs = platform_certs or {}
         for serial, pem in certs.items():
             try:
-                cert = serialization.load_pem_x509_certificate(pem.encode('utf-8'))
+                cert = serialization.load_pem_x509_certificate(pem.encode("utf-8"))
                 self.platform_certs[serial] = cert.public_key()
             except Exception:
                 pass  # Skip invalid certs
 
     def _construct_message(self, timestamp: str, nonce: str, body: str) -> bytes:
         """Construct message for verification: timestamp\nnonce\nbody\n"""
-        return f"{timestamp}\n{nonce}\n".encode('utf-8') + body.encode('utf-8') + b"\n"
+        return f"{timestamp}\n{nonce}\n".encode() + body.encode("utf-8") + b"\n"
 
-    def verify(self, body: str, headers: Dict[str, str]) -> VerificationResult:
-        signature_b64 = headers.get("Wechatpay-Signature") or headers.get("wechatpay-signature")
-        timestamp = headers.get("Wechatpay-Timestamp") or headers.get("wechatpay-timestamp")
+    def verify(self, body: str, headers: dict[str, str]) -> VerificationResult:
+        signature_b64 = headers.get("Wechatpay-Signature") or headers.get(
+            "wechatpay-signature"
+        )
+        timestamp = headers.get("Wechatpay-Timestamp") or headers.get(
+            "wechatpay-timestamp"
+        )
         nonce = headers.get("Wechatpay-Nonce") or headers.get("wechatpay-nonce")
         serial = headers.get("Wechatpay-Serial") or headers.get("wechatpay-serial")
 
         if not all([signature_b64, timestamp, nonce, serial]):
-            raise InvalidSignatureError("Missing required WeChat Pay headers", provider="wechat")
+            raise InvalidSignatureError(
+                "Missing required WeChat Pay headers", provider="wechat"
+            )
 
         if not self._check_timestamp(int(timestamp)):
             raise ExpiredCallbackError("Timestamp out of tolerance", provider="wechat")
@@ -283,25 +325,24 @@ class WeChatPayCallbackVerifier(CallbackVerifier):
             public_key = self.public_key
 
         if not public_key:
-            raise InvalidSignatureError(f"Unknown certificate serial: {serial}", provider="wechat")
+            raise InvalidSignatureError(
+                f"Unknown certificate serial: {serial}", provider="wechat"
+            )
 
         # Verify signature
         try:
             signature = base64.b64decode(signature_b64)
             message = self._construct_message(timestamp, nonce, body)
-            public_key.verify(
-                signature,
-                message,
-                padding.PKCS1v15(),
-                hashes.SHA256()
-            )
+            public_key.verify(signature, message, padding.PKCS1v15(), hashes.SHA256())
         except InvalidSignature:
             raise InvalidSignatureError("Invalid RSA signature", provider="wechat")
         except Exception as e:
-            raise InvalidSignatureError(f"Signature verification failed: {e}", provider="wechat")
+            raise InvalidSignatureError(
+                f"Signature verification failed: {e}", provider="wechat"
+            )
 
         try:
-            payload = json.loads(body)
+            json.loads(body)
         except json.JSONDecodeError:
             raise InvalidSignatureError("Invalid JSON payload", provider="wechat")
 
@@ -310,13 +351,20 @@ class WeChatPayCallbackVerifier(CallbackVerifier):
 
 # ===================== Alipay Callback Verifier =====================
 
+
 class AlipayCallbackVerifier(CallbackVerifier):
     """
     Alipay callback verification.
     Uses RSA-SHA256 with Alipay public key.
     """
 
-    def __init__(self, alipay_public_key: str = None, app_id: str = None, alipay_public_key_pem: str = None, **kwargs):
+    def __init__(
+        self,
+        alipay_public_key: str | None = None,
+        app_id: str | None = None,
+        alipay_public_key_pem: str | None = None,
+        **kwargs,
+    ):
         super().__init__(kwargs)
         self.app_id = app_id
 
@@ -325,14 +373,14 @@ class AlipayCallbackVerifier(CallbackVerifier):
         if pk:
             try:
                 self.alipay_public_key = serialization.load_pem_public_key(
-                    pk.encode('utf-8')
+                    pk.encode("utf-8")
                 )
             except Exception:
                 self.alipay_public_key = None
         else:
             self.alipay_public_key = None
 
-    def verify(self, body: str, headers: Dict[str, str]) -> VerificationResult:
+    def verify(self, body: str, headers: dict[str, str]) -> VerificationResult:
         # Alipay typically sends signature in the body for async notifications
         # or as query parameters for sync redirects
         try:
@@ -340,8 +388,9 @@ class AlipayCallbackVerifier(CallbackVerifier):
         except json.JSONDecodeError:
             # Try form data
             from urllib.parse import parse_qs
+
             parsed = parse_qs(body)
-            payload = {k: v[0] if v else '' for k, v in parsed.items()}
+            payload = {k: v[0] if v else "" for k, v in parsed.items()}
 
         sign = payload.pop("sign", None)
         sign_type = payload.pop("sign_type", "RSA2")
@@ -350,10 +399,14 @@ class AlipayCallbackVerifier(CallbackVerifier):
             raise InvalidSignatureError("Missing sign parameter", provider="alipay")
 
         if sign_type != "RSA2":
-            raise InvalidSignatureError(f"Unsupported sign_type: {sign_type}", provider="alipay")
+            raise InvalidSignatureError(
+                f"Unsupported sign_type: {sign_type}", provider="alipay"
+            )
 
         if not self.alipay_public_key:
-            raise InvalidSignatureError("Alipay public key not configured", provider="alipay")
+            raise InvalidSignatureError(
+                "Alipay public key not configured", provider="alipay"
+            )
 
         # Construct string to verify: key1=value1&key2=value2... (sorted)
         sorted_params = sorted(payload.items())
@@ -363,19 +416,22 @@ class AlipayCallbackVerifier(CallbackVerifier):
             signature = base64.b64decode(sign)
             self.alipay_public_key.verify(
                 signature,
-                sign_string.encode('utf-8'),
+                sign_string.encode("utf-8"),
                 padding.PKCS1v15(),
-                hashes.SHA256()
+                hashes.SHA256(),
             )
         except InvalidSignature:
             raise InvalidSignatureError("Invalid RSA signature", provider="alipay")
         except Exception as e:
-            raise InvalidSignatureError(f"Signature verification failed: {e}", provider="alipay")
+            raise InvalidSignatureError(
+                f"Signature verification failed: {e}", provider="alipay"
+            )
 
         return True
 
 
 # ===================== UnionPay Callback Verifier =====================
+
 
 class UnionPayCallbackVerifier(CallbackVerifier):
     """
@@ -383,8 +439,15 @@ class UnionPayCallbackVerifier(CallbackVerifier):
     Uses RSA-SHA256 with UnionPay certificate.
     """
 
-    def __init__(self, mer_id: str = None, cert_path: str = None, cert_password: str = None,
-                 unionpay_public_key: str = None, unionpay_public_key_pem: str = None, **kwargs):
+    def __init__(
+        self,
+        mer_id: str | None = None,
+        cert_path: str | None = None,
+        cert_password: str | None = None,
+        unionpay_public_key: str | None = None,
+        unionpay_public_key_pem: str | None = None,
+        **kwargs,
+    ):
         super().__init__(kwargs)
         self.mer_id = mer_id
 
@@ -393,20 +456,21 @@ class UnionPayCallbackVerifier(CallbackVerifier):
         if pk:
             try:
                 self.unionpay_public_key = serialization.load_pem_public_key(
-                    pk.encode('utf-8')
+                    pk.encode("utf-8")
                 )
             except Exception:
                 self.unionpay_public_key = None
         else:
             self.unionpay_public_key = None
 
-    def verify(self, body: str, headers: Dict[str, str]) -> VerificationResult:
+    def verify(self, body: str, headers: dict[str, str]) -> VerificationResult:
         try:
             payload = json.loads(body)
         except json.JSONDecodeError:
             from urllib.parse import parse_qs
+
             parsed = parse_qs(body)
-            payload = {k: v[0] if v else '' for k, v in parsed.items()}
+            payload = {k: v[0] if v else "" for k, v in parsed.items()}
 
         sign = payload.pop("signature", None) or payload.pop("sign", None)
 
@@ -414,7 +478,9 @@ class UnionPayCallbackVerifier(CallbackVerifier):
             raise InvalidSignatureError("Missing signature", provider="unionpay")
 
         if not self.unionpay_public_key:
-            raise InvalidSignatureError("UnionPay public key not configured", provider="unionpay")
+            raise InvalidSignatureError(
+                "UnionPay public key not configured", provider="unionpay"
+            )
 
         # UnionPay uses specific parameter ordering
         sorted_params = sorted(payload.items())
@@ -424,26 +490,35 @@ class UnionPayCallbackVerifier(CallbackVerifier):
             signature = base64.b64decode(sign)
             self.unionpay_public_key.verify(
                 signature,
-                sign_string.encode('utf-8'),
+                sign_string.encode("utf-8"),
                 padding.PKCS1v15(),
-                hashes.SHA256()
+                hashes.SHA256(),
             )
         except InvalidSignature:
             raise InvalidSignatureError("Invalid RSA signature", provider="unionpay")
         except Exception as e:
-            raise InvalidSignatureError(f"Signature verification failed: {e}", provider="unionpay")
+            raise InvalidSignatureError(
+                f"Signature verification failed: {e}", provider="unionpay"
+            )
 
         return True
 
 
 # ===================== Generic HMAC Verifier =====================
 
+
 class GenericHMACVerifier(CallbackVerifier):
     """Generic HMAC-SHA256 verifier for custom webhooks."""
 
-    def __init__(self, secret: str, signature_header: str = "X-Signature",
-                 timestamp_header: str = "X-Timestamp",
-                 nonce_header: str = "X-Nonce", header_name: str = None, **kwargs):
+    def __init__(
+        self,
+        secret: str,
+        signature_header: str = "X-Signature",
+        timestamp_header: str = "X-Timestamp",
+        nonce_header: str = "X-Nonce",
+        header_name: str | None = None,
+        **kwargs,
+    ):
         super().__init__(kwargs)
         self.secret = secret
         # Support both header_name and signature_header for test compatibility
@@ -451,13 +526,15 @@ class GenericHMACVerifier(CallbackVerifier):
         self.timestamp_header = timestamp_header
         self.nonce_header = nonce_header
 
-    def verify(self, body: str, headers: Dict[str, str]) -> Union[bool, VerificationResult]:
+    def verify(self, body: str, headers: dict[str, str]) -> bool | VerificationResult:
         signature = headers.get(self.signature_header)
         timestamp_str = headers.get(self.timestamp_header)
         nonce = headers.get(self.nonce_header)
 
         if not signature:
-            raise InvalidSignatureError(f"Missing {self.signature_header} header", provider="generic")
+            raise InvalidSignatureError(
+                f"Missing {self.signature_header} header", provider="generic"
+            )
 
         # Timestamp is optional for test compatibility
         timestamp = None
@@ -465,10 +542,14 @@ class GenericHMACVerifier(CallbackVerifier):
             try:
                 timestamp = int(timestamp_str)
             except ValueError:
-                raise InvalidSignatureError("Invalid timestamp format", provider="generic")
+                raise InvalidSignatureError(
+                    "Invalid timestamp format", provider="generic"
+                )
 
             if not self._check_timestamp(timestamp):
-                raise ExpiredCallbackError("Timestamp out of tolerance", provider="generic")
+                raise ExpiredCallbackError(
+                    "Timestamp out of tolerance", provider="generic"
+                )
 
         # Check replay
         replay_nonce = f"{timestamp}:{signature}" if timestamp else (nonce or signature)
@@ -480,45 +561,50 @@ class GenericHMACVerifier(CallbackVerifier):
 
         # Try to parse JSON, but don't fail if it's not JSON (test compatibility)
         try:
-            payload = json.loads(body)
+            json.loads(body)
         except json.JSONDecodeError:
-            payload = {"raw_body": body}
+            pass
 
         return True
 
 
 # ===================== Callback Registry =====================
 
+
 class CallbackRegistry:
     """Registry for managing multiple callback verifiers."""
 
     def __init__(self):
-        self.verifiers: Dict[str, CallbackVerifier] = {}
-        self.default_verifier: Optional[CallbackVerifier] = None
+        self.verifiers: dict[str, CallbackVerifier] = {}
+        self.default_verifier: CallbackVerifier | None = None
 
     def register(self, name: str, verifier: CallbackVerifier, is_default: bool = False):
         self.verifiers[name] = verifier
         if is_default or not self.default_verifier:
             self.default_verifier = verifier
 
-    def get(self, name: str) -> Optional[CallbackVerifier]:
+    def get(self, name: str) -> CallbackVerifier | None:
         """Get verifier by name (alias for get_verifier for test compatibility)."""
         return self.get_verifier(name)
 
-    def get_verifier(self, name: str) -> Optional[CallbackVerifier]:
+    def get_verifier(self, name: str) -> CallbackVerifier | None:
         verifier = self.verifiers.get(name)
         if verifier is None:
             raise KeyError(f"Unknown provider: {name}")
         return verifier
 
-    async def verify(self, provider: str, headers: Dict[str, str], body: bytes) -> VerificationResult:
+    async def verify(
+        self, provider: str, headers: dict[str, str], body: bytes
+    ) -> VerificationResult:
         """Verify callback using provider-specific verifier."""
         verifier = self.verifiers.get(provider.lower())
         if not verifier:
             if self.default_verifier:
                 verifier = self.default_verifier
             else:
-                raise CallbackVerificationError(f"No verifier registered for provider: {provider}")
+                raise CallbackVerificationError(
+                    f"No verifier registered for provider: {provider}"
+                )
 
         try:
             return await verifier.verify_async(headers, body)
@@ -526,33 +612,30 @@ class CallbackRegistry:
             raise
         except Exception as e:
             logger.error(f"Unexpected error verifying {provider} callback: {e}")
-            raise CallbackVerificationError(f"Verification failed: {e}", provider=provider)
+            raise CallbackVerificationError(
+                f"Verification failed: {e}", provider=provider
+            )
 
 
 # ===================== FastAPI Integration =====================
 
-from fastapi import Request, HTTPException, Depends
 from functools import wraps
+
+from fastapi import HTTPException, Request
 
 # Global registry instance
 callback_registry = CallbackRegistry()
 
 
-def init_callback_verifiers(config: Dict[str, Any]):
+def init_callback_verifiers(config: dict[str, Any]):
     """Initialize callback verifiers from configuration."""
     # Binance
     if binance_secret := config.get("BINANCE_WEBHOOK_SECRET"):
-        callback_registry.register(
-            "binance",
-            BinanceCallbackVerifier(binance_secret)
-        )
+        callback_registry.register("binance", BinanceCallbackVerifier(binance_secret))
 
     # Huobi
     if huobi_secret := config.get("HUOBI_WEBHOOK_SECRET"):
-        callback_registry.register(
-            "huobi",
-            HuobiCallbackVerifier(huobi_secret)
-        )
+        callback_registry.register("huobi", HuobiCallbackVerifier(huobi_secret))
 
     # WeChat Pay
     if wx_config := config.get("WECHAT_PAY"):
@@ -562,30 +645,21 @@ def init_callback_verifiers(config: Dict[str, Any]):
                 merchant_id=wx_config.get("MERCHANT_ID", ""),
                 private_key=wx_config.get("PRIVATE_KEY", ""),
                 public_key=wx_config.get("PUBLIC_KEY", ""),
-                platform_certs=wx_config.get("PLATFORM_CERTS", {})
-            )
+                platform_certs=wx_config.get("PLATFORM_CERTS", {}),
+            ),
         )
 
     # Alipay
     if alipay_key := config.get("ALIPAY_PUBLIC_KEY"):
-        callback_registry.register(
-            "alipay",
-            AlipayCallbackVerifier(alipay_key)
-        )
+        callback_registry.register("alipay", AlipayCallbackVerifier(alipay_key))
 
     # UnionPay
     if unionpay_key := config.get("UNIONPAY_PUBLIC_KEY"):
-        callback_registry.register(
-            "unionpay",
-            UnionPayCallbackVerifier(unionpay_key)
-        )
+        callback_registry.register("unionpay", UnionPayCallbackVerifier(unionpay_key))
 
     # Generic
     if generic_secret := config.get("GENERIC_WEBHOOK_SECRET"):
-        callback_registry.register(
-            "generic",
-            GenericHMACVerifier(generic_secret)
-        )
+        callback_registry.register("generic", GenericHMACVerifier(generic_secret))
 
     logger.info(f"Initialized {len(callback_registry.verifiers)} callback verifiers")
 
@@ -609,6 +683,7 @@ async def verify_callback(request: Request, provider: str) -> VerificationResult
 
 def callback_verified(provider: str):
     """Decorator for callback verification."""
+
     def decorator(func: Callable):
         @wraps(func)
         async def wrapper(*args, **kwargs):
@@ -629,5 +704,7 @@ def callback_verified(provider: str):
 
             await verify_callback(request, provider)
             return await func(*args, **kwargs)
+
         return wrapper
+
     return decorator

@@ -9,6 +9,7 @@ from pathlib import Path
 
 DB_PATH = Path("/root/YLPay/ghost-billing-lab/billing_ghost.db")
 
+
 def main():
     if not DB_PATH.is_file():
         print(f"Database not found: {DB_PATH}", file=sys.stderr)
@@ -33,6 +34,7 @@ def main():
         print(f" - {col[0]} ({col[1]}, {col[2]}, {col[3]}, {col[4]}, {col[5]})")
 
     conn.close()
+
 
 if __name__ == "__main__":
     main()

@@ -2,15 +2,14 @@
 Configuration API Routes - System and User Settings
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from pydantic import BaseModel, Field, validator
-from sqlalchemy.orm import Session
-from typing import List, Optional, Dict, Any
-from decimal import Decimal
+from typing import Any
 
-from app.core.security import get_current_user, get_current_active_user
 from app.core.db import SessionLocal
 from app.core.models import Config, User
+from app.core.security import get_current_active_user
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 router = APIRouter()
 
@@ -25,13 +24,14 @@ def get_db():
 
 # ===================== Request/Response Models =====================
 
+
 class ConfigResponse(BaseModel):
     key: str
     value: str
-    description: Optional[str]
+    description: str | None
     is_sensitive: bool
-    category: Optional[str]
-    updated_at: Optional[str]
+    category: str | None
+    updated_at: str | None
 
     class Config:
         from_attributes = True
@@ -39,41 +39,42 @@ class ConfigResponse(BaseModel):
 
 class ConfigUpdate(BaseModel):
     value: str
-    description: Optional[str] = None
+    description: str | None = None
 
 
 class ConfigCreate(BaseModel):
     key: str = Field(..., pattern=r"^[a-zA-Z][a-zA-Z0-9_]*$", max_length=100)
     value: str
-    description: Optional[str] = None
+    description: str | None = None
     is_sensitive: bool = False
-    category: Optional[str] = Field(None, max_length=50)
+    category: str | None = Field(None, max_length=50)
 
 
 class DepositAddressResponse(BaseModel):
     network: str
     address: str
-    tag: Optional[str] = None
-    qr_code_url: Optional[str] = None
+    tag: str | None = None
+    qr_code_url: str | None = None
 
 
 class SystemConfigResponse(BaseModel):
-    deposit_addresses: List[DepositAddressResponse]
-    supported_networks: List[str]
-    min_deposit_amounts: Dict[str, str]
-    fees: Dict[str, Any]
+    deposit_addresses: list[DepositAddressResponse]
+    supported_networks: list[str]
+    min_deposit_amounts: dict[str, str]
+    fees: dict[str, Any]
     maintenance_mode: bool
     version: str
 
 
 # ===================== Admin Config Routes =====================
 
-@router.get("/admin/configs", response_model=List[ConfigResponse])
+
+@router.get("/admin/configs", response_model=list[ConfigResponse])
 async def list_configs(
-    category: Optional[str] = Query(None, max_length=50),
+    category: str | None = Query(None, max_length=50),
     include_sensitive: bool = Query(False),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """List all system configurations (admin only)."""
     if not current_user.is_superuser:
@@ -88,11 +89,13 @@ async def list_configs(
     return [
         ConfigResponse(
             key=c.key,
-            value=c.value if not c.is_sensitive or include_sensitive else "***HIDDEN***",
+            value=c.value
+            if not c.is_sensitive or include_sensitive
+            else "***HIDDEN***",
             description=c.description,
             is_sensitive=c.is_sensitive,
             category=c.category,
-            updated_at=c.updated_at.isoformat() if c.updated_at else None
+            updated_at=c.updated_at.isoformat() if c.updated_at else None,
         )
         for c in configs
     ]
@@ -102,7 +105,7 @@ async def list_configs(
 async def get_config(
     key: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """Get a specific configuration (admin only)."""
     if not current_user.is_superuser:
@@ -118,15 +121,17 @@ async def get_config(
         description=config.description,
         is_sensitive=config.is_sensitive,
         category=config.category,
-        updated_at=config.updated_at.isoformat() if config.updated_at else None
+        updated_at=config.updated_at.isoformat() if config.updated_at else None,
     )
 
 
-@router.post("/admin/configs", response_model=ConfigResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/admin/configs", response_model=ConfigResponse, status_code=status.HTTP_201_CREATED
+)
 async def create_config(
     config_data: ConfigCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """Create a new configuration (admin only)."""
     if not current_user.is_superuser:
@@ -141,7 +146,7 @@ async def create_config(
         value=config_data.value,
         description=config_data.description,
         is_sensitive=config_data.is_sensitive,
-        category=config_data.category
+        category=config_data.category,
     )
 
     db.add(config)
@@ -154,7 +159,7 @@ async def create_config(
         description=config.description,
         is_sensitive=config.is_sensitive,
         category=config.category,
-        updated_at=config.updated_at.isoformat() if config.updated_at else None
+        updated_at=config.updated_at.isoformat() if config.updated_at else None,
     )
 
 
@@ -163,7 +168,7 @@ async def update_config(
     key: str,
     config_data: ConfigUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """Update a configuration (admin only)."""
     if not current_user.is_superuser:
@@ -186,7 +191,7 @@ async def update_config(
         description=config.description,
         is_sensitive=config.is_sensitive,
         category=config.category,
-        updated_at=config.updated_at.isoformat() if config.updated_at else None
+        updated_at=config.updated_at.isoformat() if config.updated_at else None,
     )
 
 
@@ -194,7 +199,7 @@ async def update_config(
 async def delete_config(
     key: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """Delete a configuration (admin only)."""
     if not current_user.is_superuser:
@@ -207,16 +212,15 @@ async def delete_config(
     db.delete(config)
     db.commit()
 
-    return None
-
 
 # ===================== Public/User Config Routes =====================
+
 
 @router.get("/deposit-address", response_model=DepositAddressResponse)
 async def get_deposit_address(
     network: str = Query("ERC20", pattern=r"^(ERC20|TRC20|BEP20)$"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """Get user's deposit address for a specific network."""
     # Get address from config
@@ -228,7 +232,7 @@ async def get_deposit_address(
         default_addresses = {
             "ERC20": "0x0000000000000000000000000000000000000000",
             "TRC20": "T00000000000000000000000000000000000",
-            "BEP20": "0x0000000000000000000000000000000000000000"
+            "BEP20": "0x0000000000000000000000000000000000000000",
         }
         address = default_addresses.get(network, default_addresses["ERC20"])
     else:
@@ -243,14 +247,13 @@ async def get_deposit_address(
         network=network,
         address=address,
         tag=tag,
-        qr_code_url=f"https://api.qrserver.com/v1/create-qr-code/?size=300x300&data={address}"
+        qr_code_url=f"https://api.qrserver.com/v1/create-qr-code/?size=300x300&data={address}",
     )
 
 
 @router.get("/system-config", response_model=SystemConfigResponse)
 async def get_system_config(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    db: Session = Depends(get_db), current_user: User = Depends(get_current_active_user)
 ):
     """Get public system configuration for frontend."""
     # Fetch all deposit addresses
@@ -265,12 +268,14 @@ async def get_system_config(
         tag = tag_config.value if tag_config else None
 
         if address:
-            deposit_addresses.append(DepositAddressResponse(
-                network=network,
-                address=address,
-                tag=tag,
-                qr_code_url=f"https://api.qrserver.com/v1/create-qr-code/?size=300x300&data={address}"
-            ))
+            deposit_addresses.append(
+                DepositAddressResponse(
+                    network=network,
+                    address=address,
+                    tag=tag,
+                    qr_code_url=f"https://api.qrserver.com/v1/create-qr-code/?size=300x300&data={address}",
+                )
+            )
 
     # Fetch min deposit amounts
     min_deposits = {}
@@ -284,6 +289,7 @@ async def get_system_config(
     fees = {}
     if fee_config and fee_config.value:
         import json
+
         try:
             fees = json.loads(fee_config.value)
         except:
@@ -303,34 +309,37 @@ async def get_system_config(
         min_deposit_amounts=min_deposits,
         fees=fees,
         maintenance_mode=maintenance_mode,
-        version=version
+        version=version,
     )
 
 
 # ===================== User Preferences =====================
 
+
 class UserPreferences(BaseModel):
     language: str = Field("zh-CN", pattern=r"^(zh-CN|en-US)$")
     currency: str = Field("CNY", pattern=r"^(CNY|USD|USDT|USDC)$")
-    notifications: Dict[str, bool] = Field(default_factory=lambda: {
-        "email": True,
-        "push": True,
-        "sms": False,
-        "order_updates": True,
-        "promotions": False,
-        "security_alerts": True
-    })
-    display: Dict[str, Any] = Field(default_factory=lambda: {
-        "theme": "system",
-        "compact_mode": False,
-        "show_balance": True
-    })
+    notifications: dict[str, bool] = Field(
+        default_factory=lambda: {
+            "email": True,
+            "push": True,
+            "sms": False,
+            "order_updates": True,
+            "promotions": False,
+            "security_alerts": True,
+        }
+    )
+    display: dict[str, Any] = Field(
+        default_factory=lambda: {
+            "theme": "system",
+            "compact_mode": False,
+            "show_balance": True,
+        }
+    )
 
 
 @router.get("/preferences", response_model=UserPreferences)
-async def get_preferences(
-    current_user: User = Depends(get_current_active_user)
-):
+async def get_preferences(current_user: User = Depends(get_current_active_user)):
     """Get user preferences (stored in user metadata or separate table)."""
     # TODO: Implement actual preferences storage
     # For now return defaults
@@ -341,7 +350,7 @@ async def get_preferences(
 async def update_preferences(
     preferences: UserPreferences,
     current_user: User = Depends(get_current_active_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     """Update user preferences."""
     # TODO: Implement actual preferences storage
@@ -351,37 +360,32 @@ async def update_preferences(
 
 # ===================== Health/Status =====================
 
+
 @router.get("/health")
 async def health_check():
     """Health check endpoint."""
-    return {
-        "status": "healthy",
-        "service": "ylpay-api",
-        "version": "1.0.0"
-    }
+    return {"status": "healthy", "service": "ylpay-api", "version": "1.0.0"}
 
 
 @router.get("/status")
 async def system_status(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    db: Session = Depends(get_db), current_user: User = Depends(get_current_active_user)
 ):
     """System status (admin only for detailed info)."""
     if current_user.is_superuser:
         # Detailed status for admin
         maint_config = db.query(Config).filter(Config.key == "maintenance_mode").first()
-        maintenance_mode = maint_config.value.lower() == "true" if maint_config else False
+        maintenance_mode = (
+            maint_config.value.lower() == "true" if maint_config else False
+        )
 
         return {
             "status": "maintenance" if maintenance_mode else "operational",
             "maintenance_mode": maintenance_mode,
             "database": "connected",
             "version": "1.0.0",
-            "uptime_seconds": 0  # TODO: Track actual uptime
+            "uptime_seconds": 0,  # TODO: Track actual uptime
         }
 
     # Basic status for regular users
-    return {
-        "status": "operational",
-        "version": "1.0.0"
-    }
+    return {"status": "operational", "version": "1.0.0"}

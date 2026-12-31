@@ -1,22 +1,16 @@
+from binance.exceptions import BinanceAPIError
 """
 Exchange Integration Tests
 """
 
+from unittest.mock import AsyncMock, patch
+
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
-
-import httpx
-
 from app.core.exchanges import (
     BinanceClient,
-    HuobiClient,
     ExchangeService,
-    ExchangeError,
-    InsufficientBalanceError,
-    InvalidSignatureError,
-    OrderNotFoundError,
+    HuobiClient,
 )
-from app.core.utils.crypto import generate_idempotency_key
 
 
 class TestBinanceClient:
@@ -61,7 +55,9 @@ class TestBinanceClient:
             "time": 1234567890000,
         }
 
-        with patch.object(binance_client, "_request", new_callable=AsyncMock) as mock_request:
+        with patch.object(
+            binance_client, "_request", new_callable=AsyncMock
+        ) as mock_request:
             mock_request.return_value = mock_response
 
             result = await binance_client.create_order(
@@ -78,8 +74,12 @@ class TestBinanceClient:
     @pytest.mark.asyncio
     async def test_create_order_api_error(self, binance_client):
         """Test order creation with API error."""
-        with patch.object(binance_client, "_request", new_callable=AsyncMock) as mock_request:
-            mock_request.side_effect = BinanceAPIError(code=-1013, msg="Filter failure: LOT_SIZE")
+        with patch.object(
+            binance_client, "_request", new_callable=AsyncMock
+        ) as mock_request:
+            mock_request.side_effect = BinanceAPIError(
+                code=-1013, msg="Filter failure: LOT_SIZE"
+            )
 
             with pytest.raises(BinanceAPIError) as exc_info:
                 await binance_client.create_order(
@@ -104,10 +104,14 @@ class TestBinanceClient:
             "avgPrice": "1.0000",
         }
 
-        with patch.object(binance_client, "_request", new_callable=AsyncMock) as mock_request:
+        with patch.object(
+            binance_client, "_request", new_callable=AsyncMock
+        ) as mock_request:
             mock_request.return_value = mock_response
 
-            result = await binance_client.get_order_status(symbol="USDTUSDT", order_id=123456789)
+            result = await binance_client.get_order_status(
+                symbol="USDTUSDT", order_id=123456789
+            )
 
             assert result["status"] == "FILLED"
             assert result["executedQty"] == "100.0000"
@@ -123,7 +127,9 @@ class TestBinanceClient:
             "status": "PENDING",
         }
 
-        with patch.object(binance_client, "_request", new_callable=AsyncMock) as mock_request:
+        with patch.object(
+            binance_client, "_request", new_callable=AsyncMock
+        ) as mock_request:
             mock_request.return_value = mock_response
 
             result = await binance_client.withdraw(
@@ -146,7 +152,9 @@ class TestBinanceClient:
             ]
         }
 
-        with patch.object(binance_client, "_request", new_callable=AsyncMock) as mock_request:
+        with patch.object(
+            binance_client, "_request", new_callable=AsyncMock
+        ) as mock_request:
             mock_request.return_value = mock_response
 
             balances = await binance_client.get_account_balance()
@@ -167,7 +175,9 @@ class TestHuobiClient:
     async def test_get_signature(self, huobi_client):
         """Test signature generation."""
         params = {"AccessKeyId": "test_key", "SignatureMethod": "HmacSHA256"}
-        signature = huobi_client._generate_signature(params, "POST", "/v1/order/orders/place")
+        signature = huobi_client._generate_signature(
+            params, "POST", "/v1/order/orders/place"
+        )
         assert isinstance(signature, str)
 
     @pytest.mark.asyncio
@@ -178,7 +188,9 @@ class TestHuobiClient:
             "data": "123456789",
         }
 
-        with patch.object(huobi_client, "_request", new_callable=AsyncMock) as mock_request:
+        with patch.object(
+            huobi_client, "_request", new_callable=AsyncMock
+        ) as mock_request:
             mock_request.return_value = mock_response
 
             result = await huobi_client.create_order(
@@ -205,10 +217,12 @@ class TestHuobiClient:
                 "field-amount": "100.0",
                 "field-cash-amount": "100.0",
                 "field-fees": "0.1",
-            }
+            },
         }
 
-        with patch.object(huobi_client, "_request", new_callable=AsyncMock) as mock_request:
+        with patch.object(
+            huobi_client, "_request", new_callable=AsyncMock
+        ) as mock_request:
             mock_request.return_value = mock_response
 
             result = await huobi_client.get_order_status(order_id=123456789)
@@ -223,7 +237,9 @@ class TestHuobiClient:
             "data": 987654321,
         }
 
-        with patch.object(huobi_client, "_request", new_callable=AsyncMock) as mock_request:
+        with patch.object(
+            huobi_client, "_request", new_callable=AsyncMock
+        ) as mock_request:
             mock_request.return_value = mock_response
 
             result = await huobi_client.withdraw(
@@ -242,9 +258,10 @@ class TestExchangeService:
     @pytest.fixture
     def exchange_service(self):
         """Create ExchangeService with mocked clients."""
-        with patch("app.core.exchanges.BinanceClient") as mock_binance, \
-             patch("app.core.exchanges.HuobiClient") as mock_huobi:
-
+        with (
+            patch("app.core.exchanges.BinanceClient") as mock_binance,
+            patch("app.core.exchanges.HuobiClient") as mock_huobi,
+        ):
             mock_binance.return_value = AsyncMock()
             mock_huobi.return_value = AsyncMock()
 
@@ -288,7 +305,7 @@ class TestExchangeService:
     @pytest.mark.asyncio
     async def test_place_order_huobi(self, exchange_service):
         """Test placing order via Huobi."""
-        service, mock_binance, mock_huobi = exchange_service
+        service, _mock_binance, mock_huobi = exchange_service
 
         mock_huobi.create_order.return_value = {
             "status": "ok",
@@ -323,7 +340,7 @@ class TestExchangeService:
     @pytest.mark.asyncio
     async def test_purchase_and_transfer(self, exchange_service):
         """Test purchase and auto-transfer flow."""
-        service, mock_binance, mock_huobi = exchange_service
+        service, mock_binance, _mock_huobi = exchange_service
 
         mock_binance.create_order.return_value = {
             "orderId": 123456789,

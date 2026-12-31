@@ -3,18 +3,18 @@ Callback Verification Tests
 """
 
 import json
-import pytest
 from unittest.mock import MagicMock
 
+import pytest
 from app.core.callbacks import (
-    BinanceCallbackVerifier,
-    HuobiCallbackVerifier,
-    WeChatPayCallbackVerifier,
     AlipayCallbackVerifier,
-    UnionPayCallbackVerifier,
-    GenericHMACVerifier,
+    BinanceCallbackVerifier,
     CallbackRegistry,
     CallbackVerificationError,
+    GenericHMACVerifier,
+    HuobiCallbackVerifier,
+    UnionPayCallbackVerifier,
+    WeChatPayCallbackVerifier,
 )
 from app.core.utils.crypto import generate_hmac
 
@@ -109,7 +109,6 @@ MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA...
         """Test nonce and timestamp validation."""
         # WeChat Pay verifies nonce uniqueness and timestamp freshness
         # This is a placeholder test
-        pass
 
 
 class TestAlipayCallbackVerifier:
@@ -129,7 +128,6 @@ MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA...
         """Test Alipay RSA signature verification."""
         # Alipay uses RSA2 (SHA256withRSA) for signature
         # This is a placeholder test
-        pass
 
 
 class TestUnionPayCallbackVerifier:
@@ -146,7 +144,6 @@ class TestUnionPayCallbackVerifier:
     def test_verify_signature(self, verifier):
         """Test UnionPay signature verification."""
         # UnionPay uses certificate-based verification
-        pass
 
 
 class TestGenericHMACVerifier:
@@ -154,7 +151,9 @@ class TestGenericHMACVerifier:
 
     def test_verify_valid(self):
         """Test generic HMAC verification."""
-        verifier = GenericHMACVerifier(secret="shared_secret", header_name="X-Signature")
+        verifier = GenericHMACVerifier(
+            secret="shared_secret", header_name="X-Signature"
+        )
         payload = '{"test": "data"}'
         signature = generate_hmac(payload, "shared_secret")
 
@@ -200,7 +199,7 @@ class TestCallbackRegistry:
 
     def test_fastapi_integration(self):
         """Test FastAPI dependency integration."""
-        from fastapi import Depends, Request
+        from fastapi import Request
 
         registry = CallbackRegistry()
         verifier = MagicMock()
@@ -234,7 +233,9 @@ class TestCallbackErrorHandling:
     def test_verification_error_attributes(self):
         """Test CallbackVerificationError has useful attributes."""
         try:
-            raise CallbackVerificationError("Test error", provider="binance", code="INVALID_SIGNATURE")
+            raise CallbackVerificationError(
+                "Test error", provider="binance", code="INVALID_SIGNATURE"
+            )
         except CallbackVerificationError as e:
             assert e.provider == "binance"
             assert e.code == "INVALID_SIGNATURE"

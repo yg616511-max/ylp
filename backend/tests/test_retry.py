@@ -2,19 +2,18 @@
 Retry Logic and Idempotency Tests
 """
 
-import pytest
 import time
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock
 
+import pytest
 from app.core.retry import (
-    RetryConfig,
-    RetryPolicy,
-    RetryExecutor,
-    InMemoryIdempotencyStore,
-    RedisIdempotencyStore,
     CircuitBreaker,
     CircuitBreakerState,
-    CircuitBreakerOpenError,
+    InMemoryIdempotencyStore,
+    RedisIdempotencyStore,
+    RetryConfig,
+    RetryExecutor,
+    RetryPolicy,
     retryable,
 )
 from app.core.utils.crypto import generate_idempotency_key
@@ -52,7 +51,9 @@ class TestRetryPolicy:
 
     def test_exponential_backoff(self):
         """Test exponential backoff delays."""
-        config = RetryConfig(policy=RetryPolicy.EXPONENTIAL, base_delay=1.0, jitter=False)
+        config = RetryConfig(
+            policy=RetryPolicy.EXPONENTIAL, base_delay=1.0, jitter=False
+        )
         executor = RetryExecutor(config)
 
         delays = [executor._calculate_delay(attempt) for attempt in range(5)]
@@ -87,7 +88,12 @@ class TestRetryPolicy:
 
     def test_max_delay_cap(self):
         """Test max delay cap."""
-        config = RetryConfig(policy=RetryPolicy.EXPONENTIAL, base_delay=10.0, max_delay=30.0, jitter=False)
+        config = RetryConfig(
+            policy=RetryPolicy.EXPONENTIAL,
+            base_delay=10.0,
+            max_delay=30.0,
+            jitter=False,
+        )
         executor = RetryExecutor(config)
 
         delays = [executor._calculate_delay(attempt) for attempt in range(5)]
@@ -126,7 +132,9 @@ class TestRetryExecutor:
         config = RetryConfig(max_attempts=3, base_delay=0.01, jitter=False)
         executor = RetryExecutor(config)
 
-        mock_func = AsyncMock(side_effect=[ValueError("fail"), ValueError("fail"), "success"])
+        mock_func = AsyncMock(
+            side_effect=[ValueError("fail"), ValueError("fail"), "success"]
+        )
         result = await executor.execute(mock_func)
 
         assert result == "success"
@@ -168,7 +176,9 @@ class TestRetryExecutor:
         executor = RetryExecutor(config)
 
         mock_func = AsyncMock(side_effect=[ValueError("retryable"), "success"])
-        result = await executor.execute(mock_func, retryable_exceptions=(ValueError, TypeError))
+        result = await executor.execute(
+            mock_func, retryable_exceptions=(ValueError, TypeError)
+        )
 
         assert result == "success"
         assert mock_func.call_count == 2
@@ -233,6 +243,7 @@ class TestInMemoryIdempotencyStore:
         await store.acquire(key)  # Should fail
         # Wait for expiration
         import asyncio
+
         await asyncio.sleep(1.1)
         result = await store.acquire(key)
         assert result is True
@@ -313,7 +324,6 @@ class TestCircuitBreaker:
             breaker.record_failure()
 
         # Wait a bit
-        import time
         time.sleep(0.01)
 
         # Should transition to half-open
@@ -324,7 +334,6 @@ class TestCircuitBreaker:
         breaker.recovery_timeout = 0
         for _ in range(3):
             breaker.record_failure()
-        import time
         time.sleep(0.01)
 
         # Successful call should close
@@ -337,7 +346,6 @@ class TestCircuitBreaker:
         breaker.recovery_timeout = 0
         for _ in range(3):
             breaker.record_failure()
-        import time
         time.sleep(0.01)
 
         # Failed call should reopen
@@ -405,7 +413,6 @@ class TestRetryIntegration:
     async def test_idempotent_retry(self):
         """Test retry with idempotency key."""
         from app.core.retry import InMemoryIdempotencyStore
-        from app.core.utils.crypto import generate_idempotency_key
 
         store = InMemoryIdempotencyStore()
         config = RetryConfig(max_attempts=3, base_delay=0.01, jitter=False)

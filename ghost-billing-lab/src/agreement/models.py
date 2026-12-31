@@ -20,31 +20,31 @@ L2 协议存储层：数据模型
   这个数据模型的作用是：在沙箱中完整记录每一笔协议与扣款的关联，
   从而对照真实案例中"记录缺失"发生在哪一层。
 """
+
 import time
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional
 
 
 class SubscriptionStatus(str, Enum):
-    PENDING = "pending"        # 已创建，等待用户确认签约
-    ACTIVE = "active"          # 签约成功，可发起扣款
-    PAUSED = "paused"          # 暂停，不扣款但协议保留
-    CANCELLED = "cancelled"    # 用户或商户解约
-    EXPIRED = "expired"        # 达到 max_interval 或有效期结束
+    PENDING = "pending"  # 已创建，等待用户确认签约
+    ACTIVE = "active"  # 签约成功，可发起扣款
+    PAUSED = "paused"  # 暂停，不扣款但协议保留
+    CANCELLED = "cancelled"  # 用户或商户解约
+    EXPIRED = "expired"  # 达到 max_interval 或有效期结束
 
 
 class AttemptStatus(str, Enum):
-    INITIATED = "initiated"    # 已发起，等待网关返回
+    INITIATED = "initiated"  # 已发起，等待网关返回
     SUCCESS = "success"
     FAILED = "failed"
-    RETRYING = "retrying"      # 失败后进入重试队列
+    RETRYING = "retrying"  # 失败后进入重试队列
 
 
 class InvoiceStatus(str, Enum):
-    ISSUED = "issued"          # 已开具，待支付
-    PAID = "paid"              # 已支付
+    ISSUED = "issued"  # 已开具，待支付
+    PAID = "paid"  # 已支付
     REFUNDED = "refunded"
     VOID = "void"
 
@@ -56,30 +56,31 @@ class Subscription:
     agreement_no 是商户侧唯一标识，gateway_subscription_id 是支付机构返回的 ID。
     两者必须同时存在，才能在真实扣款时正确关联。
     """
+
     user_id: str
     plan_name: str
-    amount: str                      # 单次扣款金额，字符串避免浮点误差
+    amount: str  # 单次扣款金额，字符串避免浮点误差
     currency: str = "IDR"
     interval: int = 1
-    interval_unit: str = "month"     # day / week / month
-    max_interval: Optional[int] = 12
+    interval_unit: str = "month"  # day / week / month
+    max_interval: int | None = 12
 
     # C4：签约场景与限额必须显式记录，否则无法追溯"用户在哪签的、签了多少"
-    sign_scene: Optional[str] = None
-    single_amount_limit: Optional[str] = None  # 签约时约定的单次上限
+    sign_scene: str | None = None
+    single_amount_limit: str | None = None  # 签约时约定的单次上限
 
     # 协议标识
     agreement_no: str = field(default_factory=lambda: f"AGR_{uuid.uuid4().hex[:12]}")
-    gateway: str = ""                # alipay / midtrans / huawei
-    gateway_subscription_id: Optional[str] = None  # 支付机构返回的 ID
+    gateway: str = ""  # alipay / midtrans / huawei
+    gateway_subscription_id: str | None = None  # 支付机构返回的 ID
 
     # 状态与时间
     status: SubscriptionStatus = SubscriptionStatus.PENDING
     created_at: float = field(default_factory=time.time)
-    activated_at: Optional[float] = None
-    next_billing_at: Optional[float] = None
-    cancelled_at: Optional[float] = None
-    cancel_reason: Optional[str] = None
+    activated_at: float | None = None
+    next_billing_at: float | None = None
+    cancelled_at: float | None = None
+    cancel_reason: str | None = None
 
     def activate(self, gateway_subscription_id: str) -> None:
         """签约回调验签通过后调用。C3 的实现位置。"""
@@ -102,18 +103,19 @@ class PaymentAttempt:
     一次扣款尝试。
     关键字段 gateway_txn_id 是支付机构返回的流水号，用于对账。
     """
-    subscription_id: str             # 关联 Subscription.agreement_no
+
+    subscription_id: str  # 关联 Subscription.agreement_no
     amount: str
     currency: str = "IDR"
 
     attempt_id: str = field(default_factory=lambda: f"ATT_{uuid.uuid4().hex[:12]}")
     status: AttemptStatus = AttemptStatus.INITIATED
-    gateway_txn_id: Optional[str] = None
-    error_code: Optional[str] = None
-    error_message: Optional[str] = None
+    gateway_txn_id: str | None = None
+    error_code: str | None = None
+    error_message: str | None = None
 
     created_at: float = field(default_factory=time.time)
-    completed_at: Optional[float] = None
+    completed_at: float | None = None
     retry_count: int = 0
 
     def mark_success(self, gateway_txn_id: str) -> None:
@@ -136,6 +138,7 @@ class Invoice:
     这个表的存在是为了在沙箱中确保每笔扣款都有对应账单，
     从而定位真实案例中"账单缺失"发生在哪一环。
     """
+
     subscription_id: str
     period_start: float
     period_end: float
@@ -144,9 +147,9 @@ class Invoice:
 
     invoice_id: str = field(default_factory=lambda: f"INV_{uuid.uuid4().hex[:12]}")
     status: InvoiceStatus = InvoiceStatus.ISSUED
-    payment_attempt_id: Optional[str] = None
+    payment_attempt_id: str | None = None
     issued_at: float = field(default_factory=time.time)
-    paid_at: Optional[float] = None
+    paid_at: float | None = None
     description: str = ""
 
     def mark_paid(self, attempt_id: str) -> None:
@@ -182,4 +185,6 @@ if __name__ == "__main__":
     print("Subscription:", sub.agreement_no, sub.status)
     print("Attempt:", attempt.attempt_id, attempt.status, attempt.gateway_txn_id)
     print("Invoice:", invoice.invoice_id, invoice.status)
-    print("\n三表关联：subscription.agreement_no → attempt.subscription_id → invoice.subscription_id")
+    print(
+        "\n三表关联：subscription.agreement_no → attempt.subscription_id → invoice.subscription_id"
+    )

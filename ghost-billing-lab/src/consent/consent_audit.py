@@ -8,32 +8,32 @@
 本模块不扣款、不签约，只记录和比对两个动作的时间戳与用户交互上下文，
 用于在沙箱环境中生成可审计的证据链。
 """
+
 import json
 import time
-from dataclasses import dataclass, asdict
-from typing import Optional
+from dataclasses import asdict, dataclass
 
 
 @dataclass
 class ConsentEvent:
     """一次签约相关事件的审计记录。"""
+
     event_id: str
     user_id: str
-    action_type: str          # "payment" | "sign" | "combined"
+    action_type: str  # "payment" | "sign" | "combined"
     timestamp: float
-    user_intent: str          # 用户在界面上以为自己在做什么
-    actual_effect: str        # 系统实际执行了什么
-    agreement_no: Optional[str] = None
-    amount: Optional[str] = None
-    ui_context: Optional[str] = None  # 页面文案、按钮文字等
+    user_intent: str  # 用户在界面上以为自己在做什么
+    actual_effect: str  # 系统实际执行了什么
+    agreement_no: str | None = None
+    amount: str | None = None
+    ui_context: str | None = None  # 页面文案、按钮文字等
 
     def is_combined_action(self) -> bool:
         """
         C2 绕过判定：用户意图与实际效果不一致，且发生在同一次交互中。
         """
-        return (
-            self.action_type == "combined"
-            or (self.user_intent != self.actual_effect and self.action_type != "payment")
+        return self.action_type == "combined" or (
+            self.user_intent != self.actual_effect and self.action_type != "payment"
         )
 
 
@@ -72,24 +72,34 @@ if __name__ == "__main__":
     log = ConsentAuditLog(path="/tmp/consent_audit_demo.jsonl")
 
     # 场景 A：正常流程——用户明确点击"同意并签约"
-    log.record(ConsentEvent(
-        event_id="evt_001", user_id="u_001",
-        action_type="sign", timestamp=time.time(),
-        user_intent="开通会员自动续费",
-        actual_effect="签署周期扣款协议",
-        agreement_no="AGR_u_001_001", amount="99.00",
-        ui_context="页面标题：开通会员；按钮：同意并签约",
-    ))
+    log.record(
+        ConsentEvent(
+            event_id="evt_001",
+            user_id="u_001",
+            action_type="sign",
+            timestamp=time.time(),
+            user_intent="开通会员自动续费",
+            actual_effect="签署周期扣款协议",
+            agreement_no="AGR_u_001_001",
+            amount="99.00",
+            ui_context="页面标题：开通会员；按钮：同意并签约",
+        )
+    )
 
     # 场景 B：合并动作——用户以为在缴停车费，实际完成签约
-    log.record(ConsentEvent(
-        event_id="evt_002", user_id="u_002",
-        action_type="combined", timestamp=time.time(),
-        user_intent="支付停车费 5 元",
-        actual_effect="签署周期扣款协议，后续每半月扣 39.9 元",
-        agreement_no="AGR_u_002_001", amount="39.90",
-        ui_context="页面标题：停车缴费；按钮：确认支付；无签约提示",
-    ))
+    log.record(
+        ConsentEvent(
+            event_id="evt_002",
+            user_id="u_002",
+            action_type="combined",
+            timestamp=time.time(),
+            user_intent="支付停车费 5 元",
+            actual_effect="签署周期扣款协议，后续每半月扣 39.9 元",
+            agreement_no="AGR_u_002_001",
+            amount="39.90",
+            ui_context="页面标题：停车缴费；按钮：确认支付；无签约提示",
+        )
+    )
 
     print(json.dumps(log.summary(), ensure_ascii=False, indent=2))
     print("\nC2 绕过判定：evt_002 的 user_intent != actual_effect，且为 combined 动作")

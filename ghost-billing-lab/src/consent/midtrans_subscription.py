@@ -16,17 +16,16 @@ L1 签约授权层：Midtrans 订阅创建
   商户在调用此接口前，是否已获得用户对周期扣款的明确同意，
   完全由商户侧的前端流程决定。这是研究的关键观察点。
 """
-import os
+
 import base64
 import json
+import os
 import time
-import urllib.request
 import urllib.error
-
+import urllib.request
 
 MIDTRANS_API_BASE = os.getenv(
-    "MIDTRANS_API_BASE_URL",
-    "https://api.sandbox.midtrans.com"
+    "MIDTRANS_API_BASE_URL", "https://api.sandbox.midtrans.com"
 )
 MIDTRANS_SERVER_KEY = os.getenv("MIDTRANS_SERVER_KEY", "")
 

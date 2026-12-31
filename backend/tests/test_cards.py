@@ -2,7 +2,6 @@
 Bank Card API Tests
 """
 
-import pytest
 from fastapi.testclient import TestClient
 
 
@@ -104,10 +103,12 @@ class TestCardsBind:
         assert response.status_code == 400
         assert "already exists" in response.json()["detail"].lower()
 
-    def test_bind_card_max_limit(self, client: TestClient, auth_headers, db_session, test_user):
+    def test_bind_card_max_limit(
+        self, client: TestClient, auth_headers, db_session, test_user
+    ):
         """Test binding more than 10 cards."""
-        from app.core.utils.crypto import encrypt_sensitive, hash_card_number
         from app.core.models import Card
+        from app.core.utils.crypto import encrypt_sensitive, hash_card_number
 
         # Add 10 cards
         for i in range(10):
@@ -152,10 +153,12 @@ class TestCardsList:
         assert len(data) >= 1
         assert data[0]["last4"] == "1111"
 
-    def test_list_cards_include_inactive(self, client: TestClient, auth_headers, db_session, test_user):
+    def test_list_cards_include_inactive(
+        self, client: TestClient, auth_headers, db_session, test_user
+    ):
         """Test listing cards including inactive."""
-        from app.core.utils.crypto import encrypt_sensitive, hash_card_number
         from app.core.models import Card
+        from app.core.utils.crypto import encrypt_sensitive, hash_card_number
 
         inactive_card = Card(
             user_id=test_user.id,
@@ -216,10 +219,12 @@ class TestCardsUpdate:
         assert data["cardholder_name"] == "Updated Name"
         assert data["issuing_bank"] == "New Bank"
 
-    def test_update_card_set_default(self, client: TestClient, auth_headers, test_card, db_session, test_user):
+    def test_update_card_set_default(
+        self, client: TestClient, auth_headers, test_card, db_session, test_user
+    ):
         """Test setting card as default."""
-        from app.core.utils.crypto import encrypt_sensitive, hash_card_number
         from app.core.models import Card
+        from app.core.utils.crypto import encrypt_sensitive, hash_card_number
 
         # Create another card
         card2 = Card(

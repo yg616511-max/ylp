@@ -5,14 +5,11 @@ Pytest configuration and fixtures
 import os
 import sys
 import tempfile
-from datetime import datetime
-from typing import Generator
+from collections.abc import Generator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import NullPool
+from sqlalchemy.orm import Session
 
 # Add backend to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -20,12 +17,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # ===================== Test Database =====================
 
 # Create a single test database file for the entire session
-TEST_DB_FILE = tempfile.NamedTemporaryFile(suffix='.db', delete=False).name
-os.environ['DATABASE_URL'] = f"sqlite:///{TEST_DB_FILE}"
+TEST_DB_FILE = tempfile.NamedTemporaryFile(suffix=".db", delete=False).name
+os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_FILE}"
 
 # Now import after setting DATABASE_URL
-from app.core.db import Base, engine, SessionLocal
-from app.core.models import User, Card, Wallet, Transaction, CryptoOrder, Config
+from app.core.db import Base, SessionLocal, engine
+from app.core.models import Card, CryptoOrder, User, Wallet
 from app.main import app
 
 
@@ -37,6 +34,7 @@ def create_tables():
     Base.metadata.create_all(bind=engine)
     print(f"Tables after create_all: {list(Base.metadata.tables.keys())}")
     from sqlalchemy import inspect
+
     inspector = inspect(engine)
     print(f"Tables in DB: {inspector.get_table_names()}")
     yield
@@ -75,6 +73,7 @@ def client() -> Generator[TestClient, None, None]:
 
 
 # ===================== Test Data Fixtures =====================
+
 
 @pytest.fixture
 def test_user(db_session: Session) -> User:
@@ -171,15 +170,16 @@ def test_wallet(db_session: Session, test_user: User) -> Wallet:
 @pytest.fixture
 def test_crypto_order(db_session: Session, test_user: User) -> CryptoOrder:
     """Create a test crypto order using OrderService."""
-    from app.core.order_state import get_order_service
     from decimal import Decimal
+
+    from app.core.order_state import get_order_service
 
     order_service = get_order_service(db_session)
     order = order_service.create_order(
         user_id=test_user.id,
-        usdc_amount=Decimal("0"),
+        usdc_amount=Decimal(0),
         usdt_amount=Decimal("100.0"),
-        idempotency_key="test_idem_123"
+        idempotency_key="test_idem_123",
     )
     # Set additional fields
     order.exchange = "binance"
@@ -193,10 +193,12 @@ def test_crypto_order(db_session: Session, test_user: User) -> CryptoOrder:
 
 # ===================== Utility Fixtures =====================
 
+
 @pytest.fixture
 def sample_idempotency_key() -> str:
     """Generate a sample idempotency key."""
     import uuid
+
     return f"test_{uuid.uuid4().hex[:32]}"
 
 

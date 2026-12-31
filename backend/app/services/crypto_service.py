@@ -1,3 +1,4 @@
+from app.core.enums import OrderStatus, TransferStatus
 """
 Crypto Service - Complete Implementation
 Integrates exchange clients, order state machine, retry logic, and idempotency.
@@ -5,41 +6,34 @@ Integrates exchange clients, order state machine, retry logic, and idempotency.
 
 import asyncio
 import logging
-import uuid
 from decimal import Decimal
-from typing import Optional, List, Dict, Any
-from datetime import datetime
+from typing import Any
 
-from sqlalchemy.orm import Session
-
+from app.core.callbacks import CallbackRegistry, VerificationResult
 from app.core.db import SessionLocal
-from app.core.models import CryptoOrder, User
 from app.core.exchanges import (
-    ExchangeService,
+    ExchangeError,
     ExchangeName,
-    OrderRequest,
+    ExchangeService,
+    OrderResponse,
     OrderSide,
     OrderType,
-    OrderResponse,
-    WithdrawalRequest,
     WithdrawalResponse,
-    ExchangeError,
 )
+from app.core.models import CryptoOrder
 from app.core.order_state import (
-    OrderService,
-    CryptoOrderState,
     CryptoOrderEvent,
+    CryptoOrderState,
     get_order_service,
 )
 from app.core.retry import (
-    RetryExecutor,
-    RetryConfig,
-    RetryPolicy,
     InMemoryIdempotencyStore,
-    RedisIdempotencyStore,
+    RetryConfig,
+    RetryExecutor,
+    RetryPolicy,
     generate_idempotency_key,
 )
-from app.core.callbacks import CallbackRegistry, VerificationResult
+from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +80,7 @@ class CryptoService:
         self.callback_registry = CallbackRegistry()
 
         # Background tasks
-        self._monitor_task: Optional[asyncio.Task] = None
+        self._monitor_task: asyncio.Task | None = None
         self._running = False
 
     async def initialize(self):
@@ -115,8 +109,8 @@ class CryptoService:
         user_id: int,
         usdc_amount: float,
         usdt_amount: float,
-        wallet_id: int = None,
-        idempotency_key: str = None
+        wallet_id: int | None = None,
+        idempotency_key: str | None = None,
     ) -> CryptoOrder:
         """
         Create a new crypto purchase order.
@@ -126,12 +120,16 @@ class CryptoService:
         if idempotency_key:
             existing = self.order_service.get_order_by_idempotency_key(idempotency_key)
             if existing:
-                logger.info(f"Idempotent order creation: returning existing order {existing.id}")
+                logger.info(
+                    f"Idempotent order creation: returning existing order {existing.id}"
+                )
                 return existing
 
         # Generate idempotency key if not provided
         if not idempotency_key:
-            idempotency_key = generate_idempotency_key("order", str(user_id), str(usdc_amount), str(usdt_amount))
+            idempotency_key = generate_idempotency_key(
+                "order", str(user_id), str(usdc_amount), str(usdt_amount)
+            )
 
         # Create order in database
         total_usdt = float(usdc_amount) + float(usdt_amount)
@@ -140,7 +138,7 @@ class CryptoService:
             usdc_amount=Decimal(str(usdc_amount)),
             usdt_amount=Decimal(str(usdt_amount)),
             wallet_id=wallet_id,
-            idempotency_key=idempotency_key
+            idempotency_key=idempotency_key,
         )
 
         # Set total_usdt
@@ -148,7 +146,9 @@ class CryptoService:
         self.db.commit()
         self.db.refresh(order)
 
-        logger.info(f"Created crypto order {order.id} for user {user_id}: {usdc_amount} USDC + {usdt_amount} USDT")
+        logger.info(
+            f"Created crypto order {order.id} for user {user_id}: {usdc_amount} USDC + {usdt_amount} USDT"
+        )
         return order
 
     # ===================== Order Execution =====================
@@ -159,9 +159,9 @@ class CryptoService:
         exchange: ExchangeName = None,
         symbol: str = "USDCUSDT",
         auto_withdraw: bool = True,
-        target_address: str = None,
-        target_network: str = None
-    ) -> Dict[str, Any]:
+        target_address: str | None = None,
+        target_network: str | None = None,
+    ) -> dict[str, Any]:
         """
         Execute complete order flow:
         1. Submit to exchange (with retry + idempotency)
@@ -174,7 +174,9 @@ class CryptoService:
             raise ValueError(f"Order {order_id} not found")
 
         if order.status != CryptoOrderState.CREATED.value:
-            raise ValueError(f"Order {order_id} cannot be executed from state: {order.status}")
+            raise ValueError(
+                f"Order {order_id} cannot be executed from state: {order.status}"
+            )
 
         # Get target address from config if not provided
         if auto_withdraw and not target_address:
@@ -199,7 +201,7 @@ class CryptoService:
                 quote_qty=quote_qty,
                 client_order_id=client_order_id,
                 exchange=exchange,
-                max_retries=3
+                max_retries=3,
             )
 
             logger.info(f"Exchange order placed: {exchange_order.orderId}")
@@ -209,7 +211,7 @@ class CryptoService:
                 symbol=symbol,
                 client_order_id=client_order_id,
                 exchange=exchange,
-                timeout=300  # 5 minutes
+                timeout=300,  # 5 minutes
             )
 
             # Step 4: Mark as filled in state machine
@@ -224,19 +226,15 @@ class CryptoService:
                     amount=filled_order.executedQty,
                     network=target_network,
                     withdraw_order_id=withdraw_order_id,
-                    exchange=exchange
+                    exchange=exchange,
                 )
                 return {
                     "order": filled_order,
                     "withdrawal": withdrawal,
-                    "status": "completed"
+                    "status": "completed",
                 }
 
-            return {
-                "order": filled_order,
-                "withdrawal": None,
-                "status": "filled"
-            }
+            return {"order": filled_order, "withdrawal": None, "status": "filled"}
 
         except Exception as e:
             logger.error(f"Order execution failed for {order_id}: {e}")
@@ -248,7 +246,7 @@ class CryptoService:
         symbol: str,
         client_order_id: str,
         exchange: ExchangeName,
-        timeout: int = 300
+        timeout: int = 300,
     ) -> OrderResponse:
         """Poll for order fill with timeout."""
         client = self.exchange_service._get_client(exchange)
@@ -260,7 +258,11 @@ class CryptoService:
 
             if order.status == OrderStatus.FILLED:
                 return order
-            elif order.status in (OrderStatus.CANCELED, OrderStatus.REJECTED, OrderStatus.EXPIRED):
+            elif order.status in (
+                OrderStatus.CANCELED,
+                OrderStatus.REJECTED,
+                OrderStatus.EXPIRED,
+            ):
                 raise ExchangeError(f"Order ended with status: {order.status}")
 
         raise ExchangeError(f"Order fill timeout after {timeout}s")
@@ -273,7 +275,7 @@ class CryptoService:
         amount: Decimal,
         network: str,
         withdraw_order_id: str,
-        exchange: ExchangeName
+        exchange: ExchangeName,
     ) -> WithdrawalResponse:
         """Execute withdrawal with state machine transitions."""
         # Initiate withdrawal in state machine
@@ -288,7 +290,7 @@ class CryptoService:
             network=network,
             withdraw_order_id=withdraw_order_id,
             exchange=exchange,
-            max_retries=3
+            max_retries=3,
         )
 
         logger.info(f"Withdrawal initiated: {withdrawal.id}")
@@ -298,7 +300,7 @@ class CryptoService:
             coin=coin,
             withdraw_order_id=withdraw_order_id,
             exchange=exchange,
-            timeout=600  # 10 minutes
+            timeout=600,  # 10 minutes
         )
 
         # Confirm in state machine
@@ -311,7 +313,7 @@ class CryptoService:
         coin: str,
         withdraw_order_id: str,
         exchange: ExchangeName,
-        timeout: int = 600
+        timeout: int = 600,
     ) -> WithdrawalResponse:
         """Poll for withdrawal confirmation."""
         client = self.exchange_service._get_client(exchange)
@@ -322,7 +324,9 @@ class CryptoService:
             history = await client.get_withdrawal_history(coin=coin)
 
             for w in history:
-                if w.id == withdraw_order_id or (w.txId and w.txId == withdraw_order_id):
+                if w.id == withdraw_order_id or (
+                    w.txId and w.txId == withdraw_order_id
+                ):
                     if w.status == TransferStatus.COMPLETED:
                         return w
                     elif w.status == TransferStatus.FAILED:
@@ -342,15 +346,15 @@ class CryptoService:
         # This would query a config table
         # For now, return from environment
         import os
-        return os.getenv("RECEIVE_ADDRESS", "0x0000000000000000000000000000000000000000")
+
+        return os.getenv(
+            "RECEIVE_ADDRESS", "0x0000000000000000000000000000000000000000"
+        )
 
     # ===================== Callback Handling =====================
 
     async def handle_exchange_callback(
-        self,
-        provider: str,
-        headers: Dict[str, str],
-        body: bytes
+        self, provider: str, headers: dict[str, str], body: bytes
     ) -> VerificationResult:
         """Handle exchange callback/webhook."""
         try:
@@ -369,7 +373,7 @@ class CryptoService:
             logger.error(f"Callback processing failed for {provider}: {e}")
             raise
 
-    async def _process_binance_callback(self, payload: Dict):
+    async def _process_binance_callback(self, payload: dict):
         """Process Binance webhook events."""
         event_type = payload.get("eventType")
 
@@ -390,20 +394,22 @@ class CryptoService:
             if withdraw_id and str(withdraw_id).startswith("ylpay-withdraw-"):
                 await self._handle_withdrawal_update(withdraw_id, status, payload)
 
-    async def _process_huobi_callback(self, payload: Dict):
+    async def _process_huobi_callback(self, payload: dict):
         """Process Huobi webhook events."""
         topic = payload.get("topic")
         data = payload.get("data", {})
 
         if topic == "order.update":
-            order_id = data.get("order-id")
+            data.get("order-id")
             state = data.get("state")
             client_order_id = data.get("client-order-id")
 
             if client_order_id and client_order_id.startswith("ylpay-"):
                 await self._handle_order_update(client_order_id, state, data)
 
-    async def _handle_order_update(self, client_order_id: str, status: str, raw_data: Dict):
+    async def _handle_order_update(
+        self, client_order_id: str, status: str, raw_data: dict
+    ):
         """Handle order status update from exchange."""
         # Map exchange status to our events
         status_map = {
@@ -420,9 +426,13 @@ class CryptoService:
             return
 
         # Find order by client_order_id
-        order = self.db.query(CryptoOrder).filter(
-            CryptoOrder.idempotency_key == client_order_id.replace("ylpay-", "")
-        ).first()
+        order = (
+            self.db.query(CryptoOrder)
+            .filter(
+                CryptoOrder.idempotency_key == client_order_id.replace("ylpay-", "")
+            )
+            .first()
+        )
 
         if order:
             try:
@@ -430,7 +440,9 @@ class CryptoService:
             except Exception as e:
                 logger.error(f"Failed to process order update: {e}")
 
-    async def _handle_withdrawal_update(self, withdraw_id: str, status: str, raw_data: Dict):
+    async def _handle_withdrawal_update(
+        self, withdraw_id: str, status: str, raw_data: dict
+    ):
         """Handle withdrawal status update from exchange."""
         status_map = {
             "COMPLETED": CryptoOrderEvent.WITHDRAWAL_CONFIRMED,
@@ -442,9 +454,11 @@ class CryptoService:
             return
 
         # Find order by withdrawal id
-        order = self.db.query(CryptoOrder).filter(
-            CryptoOrder.withdrawal_id == withdraw_id
-        ).first()
+        order = (
+            self.db.query(CryptoOrder)
+            .filter(CryptoOrder.withdrawal_id == withdraw_id)
+            .first()
+        )
 
         if order:
             try:
@@ -454,21 +468,27 @@ class CryptoService:
 
     # ===================== Query Methods =====================
 
-    def get_order(self, order_id: int) -> Optional[CryptoOrder]:
+    def get_order(self, order_id: int) -> CryptoOrder | None:
         return self.order_service.get_order(order_id)
 
-    def get_user_orders(self, user_id: int, states: List[CryptoOrderState] = None) -> List[CryptoOrder]:
+    def get_user_orders(
+        self, user_id: int, states: list[CryptoOrderState] | None = None
+    ) -> list[CryptoOrder]:
         return self.order_service.get_user_orders(user_id, states)
 
-    def get_active_orders(self) -> List[CryptoOrder]:
+    def get_active_orders(self) -> list[CryptoOrder]:
         return self.order_service.get_active_orders()
 
-    def get_order_audit_logs(self, order_id: int) -> List:
+    def get_order_audit_logs(self, order_id: int) -> list:
         """Get audit logs for an order."""
         from app.core.models import CryptoOrderAuditLog
-        return self.db.query(CryptoOrderAuditLog).filter(
-            CryptoOrderAuditLog.order_id == order_id
-        ).order_by(CryptoOrderAuditLog.created_at).all()
+
+        return (
+            self.db.query(CryptoOrderAuditLog)
+            .filter(CryptoOrderAuditLog.order_id == order_id)
+            .order_by(CryptoOrderAuditLog.created_at)
+            .all()
+        )
 
     # ===================== Monitoring =====================
 
@@ -485,12 +505,14 @@ class CryptoService:
 
     # ===================== Utility =====================
 
-    async def get_balances(self, exchange: ExchangeName = None) -> List:
+    async def get_balances(self, exchange: ExchangeName = None) -> list:
         """Get exchange account balances."""
         client = self.exchange_service._get_client(exchange)
         return await client.get_balances()
 
-    async def get_deposit_address(self, coin: str, network: str = None, exchange: ExchangeName = None):
+    async def get_deposit_address(
+        self, coin: str, network: str | None = None, exchange: ExchangeName = None
+    ):
         """Get deposit address for a coin."""
         client = self.exchange_service._get_client(exchange)
         return await client.get_deposit_address(coin, network)

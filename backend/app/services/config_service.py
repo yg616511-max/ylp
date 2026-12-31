@@ -1,7 +1,6 @@
-from sqlalchemy.orm import Session
-from app.core.models import Config, User
 from app.core.db import SessionLocal
-from app.core.security import get_current_user
+from sqlalchemy.orm import Session
+
 
 def get_db():
     db = SessionLocal()
@@ -9,6 +8,7 @@ def get_db():
         yield db
     finally:
         db.close()
+
 
 class ConfigService:
     def __init__(self, db: Session):

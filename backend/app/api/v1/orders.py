@@ -2,17 +2,16 @@
 Transaction & Order API Routes - Fiat transactions and Crypto orders
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from pydantic import BaseModel, Field, validator
-from sqlalchemy.orm import Session
-from sqlalchemy import desc, or_
-from typing import List, Optional
-from decimal import Decimal
 from datetime import datetime
+from decimal import Decimal
 
-from app.core.security import get_current_user, get_current_active_user
 from app.core.db import SessionLocal
-from app.core.models import Transaction, CryptoOrder, Card, Wallet, User
+from app.core.models import Card, CryptoOrder, Transaction, User, Wallet
+from app.core.security import get_current_active_user
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy import desc
+from sqlalchemy.orm import Session
 
 router = APIRouter()
 
@@ -27,15 +26,18 @@ def get_db():
 
 # ===================== Request/Response Models =====================
 
+
 class TransactionCreate(BaseModel):
     amount: Decimal = Field(..., gt=0, max_digits=18, decimal_places=8)
     currency: str = Field("CNY", pattern=r"^(CNY|USD|USDT|USDC)$")
-    transaction_type: str = Field(..., pattern=r"^(deposit|withdrawal|transfer|payment|refund|fee)$")
-    card_id: Optional[int] = None
-    wallet_id: Optional[int] = None
-    description: Optional[str] = Field(None, max_length=500)
-    reference_id: Optional[str] = Field(None, max_length=100)
-    metadata: Optional[dict] = Field(default_factory=dict)
+    transaction_type: str = Field(
+        ..., pattern=r"^(deposit|withdrawal|transfer|payment|refund|fee)$"
+    )
+    card_id: int | None = None
+    wallet_id: int | None = None
+    description: str | None = Field(None, max_length=500)
+    reference_id: str | None = Field(None, max_length=100)
+    metadata: dict | None = Field(default_factory=dict)
 
 
 class TransactionResponse(BaseModel):
@@ -44,12 +46,12 @@ class TransactionResponse(BaseModel):
     amount: Decimal
     currency: str
     status: str
-    card_id: Optional[int]
-    wallet_id: Optional[int]
-    reference_id: Optional[str]
-    description: Optional[str]
-    fee: Optional[Decimal]
-    settled_at: Optional[str]
+    card_id: int | None
+    wallet_id: int | None
+    reference_id: str | None
+    description: str | None
+    fee: Decimal | None
+    settled_at: str | None
     created_at: str
     updated_at: str
 
@@ -58,24 +60,36 @@ class TransactionResponse(BaseModel):
 
 
 class TransactionListQuery(BaseModel):
-    transaction_type: Optional[str] = None
-    status: Optional[str] = None
-    currency: Optional[str] = None
-    start_date: Optional[datetime] = None
-    end_date: Optional[datetime] = None
-    min_amount: Optional[Decimal] = None
-    max_amount: Optional[Decimal] = None
+    transaction_type: str | None = None
+    status: str | None = None
+    currency: str | None = None
+    start_date: datetime | None = None
+    end_date: datetime | None = None
+    min_amount: Decimal | None = None
+    max_amount: Decimal | None = None
     page: int = Field(1, ge=1)
     page_size: int = Field(20, ge=1, le=100)
 
 
 class CryptoOrderCreate(BaseModel):
-    total_usdt: Decimal = Field(..., gt=0, max_digits=18, decimal_places=8, description="Total USDT amount to purchase")
-    payment_method: str = Field(..., pattern=r"^(card|wallet)$", description="Payment method: card or wallet")
+    total_usdt: Decimal = Field(
+        ...,
+        gt=0,
+        max_digits=18,
+        decimal_places=8,
+        description="Total USDT amount to purchase",
+    )
+    payment_method: str = Field(
+        ..., pattern=r"^(card|wallet)$", description="Payment method: card or wallet"
+    )
     payment_method_id: int = Field(..., description="Card ID or Wallet ID")
     exchange: str = Field("binance", pattern=r"^(binance|huobi)$")
-    symbol: str = Field("USDT/USDT", description="Trading symbol (USDT/USDT for spot buy)")
-    idempotency_key: Optional[str] = Field(None, max_length=64, description="Client-generated idempotency key")
+    symbol: str = Field(
+        "USDT/USDT", description="Trading symbol (USDT/USDT for spot buy)"
+    )
+    idempotency_key: str | None = Field(
+        None, max_length=64, description="Client-generated idempotency key"
+    )
 
 
 class CryptoOrderResponse(BaseModel):
@@ -86,33 +100,33 @@ class CryptoOrderResponse(BaseModel):
     symbol: str
     side: str
     order_type: str
-    price: Optional[Decimal]
-    orig_qty: Optional[Decimal]
+    price: Decimal | None
+    orig_qty: Decimal | None
     executed_qty: Decimal
     cummulative_quote_qty: Decimal
-    avg_price: Optional[Decimal]
-    exchange_order_id: Optional[str]
-    client_order_id: Optional[str]
-    withdrawal_status: Optional[str]
-    withdrawal_address: Optional[str]
-    tx_hash: Optional[str]
-    error_message: Optional[str]
+    avg_price: Decimal | None
+    exchange_order_id: str | None
+    client_order_id: str | None
+    withdrawal_status: str | None
+    withdrawal_address: str | None
+    tx_hash: str | None
+    error_message: str | None
     retry_count: int
     created_at: str
     updated_at: str
-    submitted_at: Optional[str]
-    filled_at: Optional[str]
-    completed_at: Optional[str]
+    submitted_at: str | None
+    filled_at: str | None
+    completed_at: str | None
 
     class Config:
         from_attributes = True
 
 
 class CryptoOrderListQuery(BaseModel):
-    status: Optional[str] = None
-    exchange: Optional[str] = None
-    start_date: Optional[datetime] = None
-    end_date: Optional[datetime] = None
+    status: str | None = None
+    exchange: str | None = None
+    start_date: datetime | None = None
+    end_date: datetime | None = None
     page: int = Field(1, ge=1)
     page_size: int = Field(20, ge=1, le=100)
 
@@ -123,15 +137,28 @@ class CryptoOrderRetry(BaseModel):
 
 # ===================== Helper Functions =====================
 
-def validate_payment_method(db: Session, user_id: int, method: str, method_id: int) -> tuple:
+
+def validate_payment_method(
+    db: Session, user_id: int, method: str, method_id: int
+) -> tuple:
     """Validate payment method belongs to user and is active."""
     if method == "card":
-        obj = db.query(Card).filter(Card.id == method_id, Card.user_id == user_id, Card.status == True).first()
+        obj = (
+            db.query(Card)
+            .filter(Card.id == method_id, Card.user_id == user_id, Card.status == True)
+            .first()
+        )
         if not obj:
             raise HTTPException(status_code=404, detail="Card not found or inactive")
         return obj, None
     elif method == "wallet":
-        obj = db.query(Wallet).filter(Wallet.id == method_id, Wallet.user_id == user_id, Wallet.status == True).first()
+        obj = (
+            db.query(Wallet)
+            .filter(
+                Wallet.id == method_id, Wallet.user_id == user_id, Wallet.status == True
+            )
+            .first()
+        )
         if not obj:
             raise HTTPException(status_code=404, detail="Wallet not found or inactive")
         return None, obj
@@ -141,20 +168,41 @@ def validate_payment_method(db: Session, user_id: int, method: str, method_id: i
 
 # ===================== Fiat Transaction Routes =====================
 
-@router.post("/transactions", response_model=TransactionResponse, status_code=status.HTTP_201_CREATED)
+
+@router.post(
+    "/transactions",
+    response_model=TransactionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 async def create_transaction(
     tx_data: TransactionCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """Create a new fiat transaction."""
     # Validate payment method if provided
     if tx_data.card_id:
-        card = db.query(Card).filter(Card.id == tx_data.card_id, Card.user_id == current_user.id, Card.status == True).first()
+        card = (
+            db.query(Card)
+            .filter(
+                Card.id == tx_data.card_id,
+                Card.user_id == current_user.id,
+                Card.status == True,
+            )
+            .first()
+        )
         if not card:
             raise HTTPException(status_code=404, detail="Card not found or inactive")
     if tx_data.wallet_id:
-        wallet = db.query(Wallet).filter(Wallet.id == tx_data.wallet_id, Wallet.user_id == current_user.id, Wallet.status == True).first()
+        wallet = (
+            db.query(Wallet)
+            .filter(
+                Wallet.id == tx_data.wallet_id,
+                Wallet.user_id == current_user.id,
+                Wallet.status == True,
+            )
+            .first()
+        )
         if not wallet:
             raise HTTPException(status_code=404, detail="Wallet not found or inactive")
 
@@ -168,7 +216,7 @@ async def create_transaction(
         description=tx_data.description,
         reference_id=tx_data.reference_id,
         status="pending",
-        tx_metadata=tx_data.metadata
+        tx_metadata=tx_data.metadata,
     )
 
     db.add(transaction)
@@ -186,25 +234,37 @@ async def create_transaction(
         reference_id=transaction.reference_id,
         description=transaction.description,
         fee=transaction.fee,
-        settled_at=transaction.settled_at.isoformat() if transaction.settled_at else None,
-        created_at=transaction.created_at.isoformat() if transaction.created_at else None,
-        updated_at=transaction.updated_at.isoformat() if transaction.updated_at else None
+        settled_at=transaction.settled_at.isoformat()
+        if transaction.settled_at
+        else None,
+        created_at=transaction.created_at.isoformat()
+        if transaction.created_at
+        else None,
+        updated_at=transaction.updated_at.isoformat()
+        if transaction.updated_at
+        else None,
     )
 
 
-@router.get("/transactions", response_model=List[TransactionResponse])
+@router.get("/transactions", response_model=list[TransactionResponse])
 async def list_transactions(
-    transaction_type: Optional[str] = Query(None, pattern=r"^(deposit|withdrawal|transfer|payment|refund|fee)$"),
-    tx_status: Optional[str] = Query(None, alias="status", pattern=r"^(pending|processing|completed|failed|cancelled|refunded)$"),
-    currency: Optional[str] = Query(None, pattern=r"^(CNY|USD|USDT|USDC)$"),
-    start_date: Optional[datetime] = None,
-    end_date: Optional[datetime] = None,
-    min_amount: Optional[Decimal] = None,
-    max_amount: Optional[Decimal] = None,
+    transaction_type: str | None = Query(
+        None, pattern=r"^(deposit|withdrawal|transfer|payment|refund|fee)$"
+    ),
+    tx_status: str | None = Query(
+        None,
+        alias="status",
+        pattern=r"^(pending|processing|completed|failed|cancelled|refunded)$",
+    ),
+    currency: str | None = Query(None, pattern=r"^(CNY|USD|USDT|USDC)$"),
+    start_date: datetime | None = None,
+    end_date: datetime | None = None,
+    min_amount: Decimal | None = None,
+    max_amount: Decimal | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """List user's fiat transactions with filters and pagination."""
     query = db.query(Transaction).filter(Transaction.user_id == current_user.id)
@@ -224,8 +284,13 @@ async def list_transactions(
     if max_amount is not None:
         query = query.filter(Transaction.amount <= max_amount)
 
-    total = query.count()
-    transactions = query.order_by(desc(Transaction.created_at)).offset((page - 1) * page_size).limit(page_size).all()
+    query.count()
+    transactions = (
+        query.order_by(desc(Transaction.created_at))
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
 
     return [
         TransactionResponse(
@@ -241,7 +306,7 @@ async def list_transactions(
             fee=t.fee,
             settled_at=t.settled_at.isoformat() if t.settled_at else None,
             created_at=t.created_at.isoformat() if t.created_at else None,
-            updated_at=t.updated_at.isoformat() if t.updated_at else None
+            updated_at=t.updated_at.isoformat() if t.updated_at else None,
         )
         for t in transactions
     ]
@@ -251,12 +316,20 @@ async def list_transactions(
 async def get_transaction(
     transaction_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """Get single transaction details."""
-    transaction = db.query(Transaction).filter(Transaction.id == transaction_id, Transaction.user_id == current_user.id).first()
+    transaction = (
+        db.query(Transaction)
+        .filter(
+            Transaction.id == transaction_id, Transaction.user_id == current_user.id
+        )
+        .first()
+    )
     if not transaction:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found"
+        )
 
     return TransactionResponse(
         id=transaction.id,
@@ -269,25 +342,44 @@ async def get_transaction(
         reference_id=transaction.reference_id,
         description=transaction.description,
         fee=transaction.fee,
-        settled_at=transaction.settled_at.isoformat() if transaction.settled_at else None,
-        created_at=transaction.created_at.isoformat() if transaction.created_at else None,
-        updated_at=transaction.updated_at.isoformat() if transaction.updated_at else None
+        settled_at=transaction.settled_at.isoformat()
+        if transaction.settled_at
+        else None,
+        created_at=transaction.created_at.isoformat()
+        if transaction.created_at
+        else None,
+        updated_at=transaction.updated_at.isoformat()
+        if transaction.updated_at
+        else None,
     )
 
 
-@router.post("/transactions/{transaction_id}/cancel", response_model=TransactionResponse)
+@router.post(
+    "/transactions/{transaction_id}/cancel", response_model=TransactionResponse
+)
 async def cancel_transaction(
     transaction_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """Cancel a pending transaction."""
-    transaction = db.query(Transaction).filter(Transaction.id == transaction_id, Transaction.user_id == current_user.id).first()
+    transaction = (
+        db.query(Transaction)
+        .filter(
+            Transaction.id == transaction_id, Transaction.user_id == current_user.id
+        )
+        .first()
+    )
     if not transaction:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found"
+        )
 
     if transaction.status not in ["pending", "processing"]:
-        raise HTTPException(status_code=400, detail=f"Cannot cancel transaction in {transaction.status} status")
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot cancel transaction in {transaction.status} status",
+        )
 
     transaction.status = "cancelled"
     db.commit()
@@ -304,37 +396,56 @@ async def cancel_transaction(
         reference_id=transaction.reference_id,
         description=transaction.description,
         fee=transaction.fee,
-        settled_at=transaction.settled_at.isoformat() if transaction.settled_at else None,
-        created_at=transaction.created_at.isoformat() if transaction.created_at else None,
-        updated_at=transaction.updated_at.isoformat() if transaction.updated_at else None
+        settled_at=transaction.settled_at.isoformat()
+        if transaction.settled_at
+        else None,
+        created_at=transaction.created_at.isoformat()
+        if transaction.created_at
+        else None,
+        updated_at=transaction.updated_at.isoformat()
+        if transaction.updated_at
+        else None,
     )
 
 
 # ===================== Crypto Order Routes =====================
 
-@router.post("/crypto/orders", response_model=CryptoOrderResponse, status_code=status.HTTP_201_CREATED)
+
+@router.post(
+    "/crypto/orders",
+    response_model=CryptoOrderResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 async def create_crypto_order(
     order_data: CryptoOrderCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """Create a new crypto purchase order (USDC/USDT)."""
     # Validate payment method
     if order_data.payment_method == "card":
-        card, _ = validate_payment_method(db, current_user.id, "card", order_data.payment_method_id)
+        _card, _ = validate_payment_method(
+            db, current_user.id, "card", order_data.payment_method_id
+        )
     else:
-        _, wallet = validate_payment_method(db, current_user.id, "wallet", order_data.payment_method_id)
+        _, _wallet = validate_payment_method(
+            db, current_user.id, "wallet", order_data.payment_method_id
+        )
 
     # Check for existing order with same idempotency key
     if order_data.idempotency_key:
-        existing = db.query(CryptoOrder).filter(
-            CryptoOrder.user_id == current_user.id,
-            CryptoOrder.idempotency_key == order_data.idempotency_key
-        ).first()
+        existing = (
+            db.query(CryptoOrder)
+            .filter(
+                CryptoOrder.user_id == current_user.id,
+                CryptoOrder.idempotency_key == order_data.idempotency_key,
+            )
+            .first()
+        )
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Order with this idempotency key already exists (ID: {existing.id})"
+                detail=f"Order with this idempotency key already exists (ID: {existing.id})",
             )
 
     # Create crypto order record (initial state: CREATED)
@@ -347,7 +458,7 @@ async def create_crypto_order(
         side="BUY",
         order_type="MARKET",
         idempotency_key=order_data.idempotency_key,
-        retry_count=0
+        retry_count=0,
     )
 
     db.add(order)
@@ -383,20 +494,23 @@ async def create_crypto_order(
         updated_at=order.updated_at.isoformat() if order.updated_at else None,
         submitted_at=order.submitted_at.isoformat() if order.submitted_at else None,
         filled_at=order.filled_at.isoformat() if order.filled_at else None,
-        completed_at=order.completed_at.isoformat() if order.completed_at else None
+        completed_at=order.completed_at.isoformat() if order.completed_at else None,
     )
 
 
-@router.get("/crypto/orders", response_model=List[CryptoOrderResponse])
+@router.get("/crypto/orders", response_model=list[CryptoOrderResponse])
 async def list_crypto_orders(
-    status: Optional[str] = Query(None, pattern=r"^(CREATED|SUBMITTING|SUBMITTED|PENDING|PARTIALLY_FILLED|FILLED|WITHDRAWING|WITHDRAWAL_PENDING|WITHDRAWAL_COMPLETED|COMPLETED|FAILED|CANCELLED|PARTIAL_FAILED)$"),
-    exchange: Optional[str] = Query(None, pattern=r"^(binance|huobi)$"),
-    start_date: Optional[datetime] = None,
-    end_date: Optional[datetime] = None,
+    status: str | None = Query(
+        None,
+        pattern=r"^(CREATED|SUBMITTING|SUBMITTED|PENDING|PARTIALLY_FILLED|FILLED|WITHDRAWING|WITHDRAWAL_PENDING|WITHDRAWAL_COMPLETED|COMPLETED|FAILED|CANCELLED|PARTIAL_FAILED)$",
+    ),
+    exchange: str | None = Query(None, pattern=r"^(binance|huobi)$"),
+    start_date: datetime | None = None,
+    end_date: datetime | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """List user's crypto orders with filters and pagination."""
     query = db.query(CryptoOrder).filter(CryptoOrder.user_id == current_user.id)
@@ -410,8 +524,13 @@ async def list_crypto_orders(
     if end_date:
         query = query.filter(CryptoOrder.created_at <= end_date)
 
-    total = query.count()
-    orders = query.order_by(desc(CryptoOrder.created_at)).offset((page - 1) * page_size).limit(page_size).all()
+    query.count()
+    orders = (
+        query.order_by(desc(CryptoOrder.created_at))
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
 
     return [
         CryptoOrderResponse(
@@ -438,7 +557,7 @@ async def list_crypto_orders(
             updated_at=o.updated_at.isoformat() if o.updated_at else None,
             submitted_at=o.submitted_at.isoformat() if o.submitted_at else None,
             filled_at=o.filled_at.isoformat() if o.filled_at else None,
-            completed_at=o.completed_at.isoformat() if o.completed_at else None
+            completed_at=o.completed_at.isoformat() if o.completed_at else None,
         )
         for o in orders
     ]
@@ -448,12 +567,18 @@ async def list_crypto_orders(
 async def get_crypto_order(
     order_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """Get single crypto order details with audit trail."""
-    order = db.query(CryptoOrder).filter(CryptoOrder.id == order_id, CryptoOrder.user_id == current_user.id).first()
+    order = (
+        db.query(CryptoOrder)
+        .filter(CryptoOrder.id == order_id, CryptoOrder.user_id == current_user.id)
+        .first()
+    )
     if not order:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found"
+        )
 
     return CryptoOrderResponse(
         id=order.id,
@@ -479,7 +604,7 @@ async def get_crypto_order(
         updated_at=order.updated_at.isoformat() if order.updated_at else None,
         submitted_at=order.submitted_at.isoformat() if order.submitted_at else None,
         filled_at=order.filled_at.isoformat() if order.filled_at else None,
-        completed_at=order.completed_at.isoformat() if order.completed_at else None
+        completed_at=order.completed_at.isoformat() if order.completed_at else None,
     )
 
 
@@ -488,18 +613,24 @@ async def retry_crypto_order(
     order_id: int,
     retry_data: CryptoOrderRetry,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """Retry a failed or stuck crypto order."""
-    order = db.query(CryptoOrder).filter(CryptoOrder.id == order_id, CryptoOrder.user_id == current_user.id).first()
+    order = (
+        db.query(CryptoOrder)
+        .filter(CryptoOrder.id == order_id, CryptoOrder.user_id == current_user.id)
+        .first()
+    )
     if not order:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found"
+        )
 
     retryable_states = ["FAILED", "SUBMITTING", "WITHDRAWING", "WITHDRAWAL_PENDING"]
     if order.status not in retryable_states and not retry_data.force:
         raise HTTPException(
             status_code=400,
-            detail=f"Order in {order.status} state is not retryable. Use force=true to override."
+            detail=f"Order in {order.status} state is not retryable. Use force=true to override.",
         )
 
     # Reset for retry
@@ -539,7 +670,7 @@ async def retry_crypto_order(
         updated_at=order.updated_at.isoformat() if order.updated_at else None,
         submitted_at=order.submitted_at.isoformat() if order.submitted_at else None,
         filled_at=order.filled_at.isoformat() if order.filled_at else None,
-        completed_at=order.completed_at.isoformat() if order.completed_at else None
+        completed_at=order.completed_at.isoformat() if order.completed_at else None,
     )
 
 
@@ -547,18 +678,29 @@ async def retry_crypto_order(
 async def cancel_crypto_order(
     order_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """Cancel a crypto order (only if in cancellable state)."""
-    order = db.query(CryptoOrder).filter(CryptoOrder.id == order_id, CryptoOrder.user_id == current_user.id).first()
+    order = (
+        db.query(CryptoOrder)
+        .filter(CryptoOrder.id == order_id, CryptoOrder.user_id == current_user.id)
+        .first()
+    )
     if not order:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found"
+        )
 
-    cancellable_states = ["CREATED", "SUBMITTING", "SUBMITTED", "PENDING", "PARTIALLY_FILLED"]
+    cancellable_states = [
+        "CREATED",
+        "SUBMITTING",
+        "SUBMITTED",
+        "PENDING",
+        "PARTIALLY_FILLED",
+    ]
     if order.status not in cancellable_states:
         raise HTTPException(
-            status_code=400,
-            detail=f"Order in {order.status} state cannot be cancelled"
+            status_code=400, detail=f"Order in {order.status} state cannot be cancelled"
         )
 
     order.status = "CANCELLED"
@@ -589,23 +731,35 @@ async def cancel_crypto_order(
         updated_at=order.updated_at.isoformat() if order.updated_at else None,
         submitted_at=order.submitted_at.isoformat() if order.submitted_at else None,
         filled_at=order.filled_at.isoformat() if order.filled_at else None,
-        completed_at=order.completed_at.isoformat() if order.completed_at else None
+        completed_at=order.completed_at.isoformat() if order.completed_at else None,
     )
 
 
-@router.get("/crypto/orders/{order_id}/audit", response_model=List[dict])
+@router.get("/crypto/orders/{order_id}/audit", response_model=list[dict])
 async def get_crypto_order_audit(
     order_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
 ):
     """Get audit trail for a crypto order."""
-    order = db.query(CryptoOrder).filter(CryptoOrder.id == order_id, CryptoOrder.user_id == current_user.id).first()
+    order = (
+        db.query(CryptoOrder)
+        .filter(CryptoOrder.id == order_id, CryptoOrder.user_id == current_user.id)
+        .first()
+    )
     if not order:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found"
+        )
 
     from app.core.models import CryptoOrderAuditLog
-    logs = db.query(CryptoOrderAuditLog).filter(CryptoOrderAuditLog.crypto_order_id == order_id).order_by(CryptoOrderAuditLog.created_at).all()
+
+    logs = (
+        db.query(CryptoOrderAuditLog)
+        .filter(CryptoOrderAuditLog.crypto_order_id == order_id)
+        .order_by(CryptoOrderAuditLog.created_at)
+        .all()
+    )
 
     return [
         {
@@ -614,7 +768,7 @@ async def get_crypto_order_audit(
             "to_state": log.to_state,
             "trigger": log.trigger,
             "metadata": log.audit_metadata,
-            "created_at": log.created_at.isoformat() if log.created_at else None
+            "created_at": log.created_at.isoformat() if log.created_at else None,
         }
         for log in logs
     ]

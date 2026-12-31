@@ -18,21 +18,22 @@ L5 回调对账层：账单生成
   从而在对照真实案例时，能定位"账单缺失"发生在哪一环——
   是商户未生成 Invoice，还是生成了但未向用户展示。
 """
+
 import time
 import uuid
 from dataclasses import dataclass
-from typing import Optional
 
-from ..agreement.models import Subscription, PaymentAttempt, Invoice, SubscriptionStatus
+from ..agreement.models import Invoice, PaymentAttempt, Subscription, SubscriptionStatus
 
 
 @dataclass
 class ChargeConfirmation:
     """C13：扣款确认记录。"""
+
     invoice_id: str
     user_id: str
     amount: str
-    channel: str          # sms / push / email
+    channel: str  # sms / push / email
     sent_at: float
     delivered: bool = True
 
@@ -103,14 +104,15 @@ def list_active_subscriptions(subs: list[Subscription]) -> list[dict]:
 @dataclass
 class RefundRequest:
     """C15：退款/解约请求。"""
+
     request_id: str
     agreement_no: str
     user_id: str
     reason: str
     requested_at: float
     promised_resolution_hours: int = 48
-    resolved_at: Optional[float] = None
-    resolution: Optional[str] = None
+    resolved_at: float | None = None
+    resolution: str | None = None
 
 
 def request_refund(
@@ -131,10 +133,15 @@ def request_refund(
 
 
 if __name__ == "__main__":
-    from ..agreement.models import Subscription, PaymentAttempt
+    from ..agreement.models import PaymentAttempt, Subscription
 
-    sub = Subscription(user_id="u_001", plan_name="会员", amount="99.00",
-                       single_amount_limit="99.00", gateway="midtrans")
+    sub = Subscription(
+        user_id="u_001",
+        plan_name="会员",
+        amount="99.00",
+        single_amount_limit="99.00",
+        gateway="midtrans",
+    )
     sub.activate("SUB_001")
     attempt = PaymentAttempt(subscription_id=sub.agreement_no, amount=sub.amount)
     attempt.mark_success("TXN_001")
@@ -148,4 +155,6 @@ if __name__ == "__main__":
     print(f"Active subscriptions: {active}")
 
     ref = request_refund(sub, sub.user_id)
-    print(f"Refund request: {ref.request_id}, promised={ref.promised_resolution_hours}h")
+    print(
+        f"Refund request: {ref.request_id}, promised={ref.promised_resolution_hours}h"
+    )

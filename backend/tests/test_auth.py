@@ -2,7 +2,6 @@
 Authentication API Tests
 """
 
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -136,7 +135,10 @@ class TestAuthLogin:
         """Test login with inactive user."""
         response = client.post(
             "/auth/login",
-            data={"username": test_user_inactive.username, "password": "testpassword123"},
+            data={
+                "username": test_user_inactive.username,
+                "password": "testpassword123",
+            },
         )
         assert response.status_code == 401
         assert "disabled" in response.json()["detail"].lower()
@@ -262,11 +264,14 @@ class TestAuthUpdateProfile:
         assert response.status_code == 200
         assert response.json()["email"] == "newemail@example.com"
 
-    def test_update_profile_duplicate_email(self, client: TestClient, auth_headers, test_user, db_session: Session):
+    def test_update_profile_duplicate_email(
+        self, client: TestClient, auth_headers, test_user, db_session: Session
+    ):
         """Test updating to duplicate email."""
         # Create another user with a different email
-        from app.core.security import get_password_hash
         from app.core.models import User
+        from app.core.security import get_password_hash
+
         other_user = User(
             username="otheruser",
             email="other@example.com",

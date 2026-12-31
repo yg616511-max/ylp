@@ -1,7 +1,8 @@
-from sqlalchemy.orm import Session
-from app.core.models import Transaction, User
 from app.core.db import SessionLocal
+from app.core.models import Transaction
 from app.core.security import get_current_user
+from sqlalchemy.orm import Session
+
 
 def get_db():
     db = SessionLocal()
@@ -10,11 +11,18 @@ def get_db():
     finally:
         db.close()
 
+
 class OrderService:
     def __init__(self, db: Session):
         self.db = db
 
-    def create_transaction(self, amount: float, currency: str = "CNY", card_id: int = None, wallet_id: int = None):
+    def create_transaction(
+        self,
+        amount: float,
+        currency: str = "CNY",
+        card_id: int | None = None,
+        wallet_id: int | None = None,
+    ):
         current_user = get_current_user()
         transaction = Transaction(
             user_id=current_user.id,
@@ -22,7 +30,7 @@ class OrderService:
             currency=currency,
             card_id=card_id,
             wallet_id=wallet_id,
-            status="pending"
+            status="pending",
         )
         self.db.add(transaction)
         self.db.commit()

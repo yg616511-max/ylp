@@ -1,1 +1,1 @@
-from . import auth, cards, wallets, crypto, orders, config
+from . import auth, cards, config, crypto, orders, wallets

@@ -4,15 +4,15 @@ Encryption Utilities Tests
 
 import pytest
 from app.core.utils.crypto import (
-    encrypt_sensitive,
+    decrypt,
     decrypt_sensitive,
     encrypt,
-    decrypt,
+    encrypt_sensitive,
+    generate_hmac,
+    generate_idempotency_key,
     hash_card_number,
     hash_provider_user_id,
-    generate_idempotency_key,
     verify_hmac,
-    generate_hmac,
 )
 
 
@@ -49,10 +49,11 @@ class TestAESGCMEncryption:
 
         # Tamper with the ciphertext (modify a byte)
         import base64
+
         data = base64.b64decode(ciphertext)
         tampered = bytearray(data)
         tampered[10] ^= 0xFF  # Flip a bit in the ciphertext
-        tampered_b64 = base64.b64encode(tampered).decode('utf-8')
+        tampered_b64 = base64.b64encode(tampered).decode("utf-8")
 
         with pytest.raises(ValueError, match="decrypt"):
             decrypt_sensitive(tampered_b64)
@@ -98,6 +99,7 @@ class TestLegacyAESCBC:
     def test_deprecation_warning(self):
         """Test deprecation warning is raised."""
         import warnings
+
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             encrypt("test")
@@ -209,7 +211,6 @@ class TestHMAC:
 
     def test_timing_safe(self):
         """Test verification is timing-safe (uses hmac.compare_digest)."""
-        import hmac
         # This tests that we use compare_digest internally
         payload = "x" * 1000
         secret = "secret"
@@ -221,6 +222,7 @@ class TestHMAC:
         # Even with very different signatures, should not leak timing info
         # (can't easily test timing in unit test, but we verify implementation uses compare_digest)
         import inspect
+
         source = inspect.getsource(verify_hmac)
         assert "compare_digest" in source
 
@@ -231,7 +233,11 @@ class TestEncryptionIntegration:
     def test_card_encryption_workflow(self):
         """Test full card encryption workflow."""
         from app.core.models import Card
-        from app.core.utils.crypto import encrypt_sensitive, decrypt_sensitive, hash_card_number
+        from app.core.utils.crypto import (
+            decrypt_sensitive,
+            encrypt_sensitive,
+            hash_card_number,
+        )
 
         card_number = "4111111111111111"
         cardholder = "John Doe"
@@ -266,7 +272,11 @@ class TestEncryptionIntegration:
     def test_wallet_encryption_workflow(self):
         """Test full wallet encryption workflow."""
         from app.core.models import Wallet
-        from app.core.utils.crypto import encrypt_sensitive, decrypt_sensitive, hash_provider_user_id
+        from app.core.utils.crypto import (
+            decrypt_sensitive,
+            encrypt_sensitive,
+            hash_provider_user_id,
+        )
 
         provider = "wechat"
         provider_user_id = "oTestOpenId123456789"
@@ -284,4 +294,6 @@ class TestEncryptionIntegration:
 
         decrypted_id = decrypt_sensitive(wallet.provider_user_id_encrypted)
         assert decrypted_id == provider_user_id
-        assert wallet.provider_user_id_hash == hash_provider_user_id(provider, provider_user_id)
+        assert wallet.provider_user_id_hash == hash_provider_user_id(
+            provider, provider_user_id
+        )

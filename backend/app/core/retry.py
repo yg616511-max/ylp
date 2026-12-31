@@ -15,21 +15,21 @@ import random
 import time
 import uuid
 from abc import ABC, abstractmethod
-from collections import defaultdict
-from contextlib import asynccontextmanager
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from enum import Enum
-from typing import Any, Callable, Dict, List, Optional, Type, TypeVar, Union
+from typing import Any, TypeVar
 
 from redis.asyncio import Redis
 
 logger = logging.getLogger(__name__)
 
-T = TypeVar('T')
+T = TypeVar("T")
 
 
 # ===================== Configuration =====================
+
 
 class RetryPolicy(str, Enum):
     EXPONENTIAL = "exponential"
@@ -46,35 +46,39 @@ class RetryConfig:
     policy: RetryPolicy = RetryPolicy.EXPONENTIAL
     jitter: bool = True
     jitter_factor: float = 0.5  # 0-1, fraction of delay to add as jitter (default 50%)
-    retryable_exceptions: List[Type[Exception]] = field(default_factory=lambda: [
-        ConnectionError,
-        TimeoutError,
-        IOError,
-        Exception,  # Default to retry on any exception
-    ])
-    non_retryable_exceptions: List[Type[Exception]] = field(default_factory=lambda: [
-        KeyError,
-        TypeError,
-    ])
+    retryable_exceptions: list[type[Exception]] = field(
+        default_factory=lambda: [
+            ConnectionError,
+            TimeoutError,
+            IOError,
+            Exception,  # Default to retry on any exception
+        ]
+    )
+    non_retryable_exceptions: list[type[Exception]] = field(
+        default_factory=lambda: [
+            KeyError,
+            TypeError,
+        ]
+    )
     # Callbacks
-    on_retry: Optional[Callable[[Exception, int], Any]] = None
-    on_failure: Optional[Callable[[Exception, int], Any]] = None
-    on_success: Optional[Callable[[Any], Any]] = None
+    on_retry: Callable[[Exception, int], Any] | None = None
+    on_failure: Callable[[Exception, int], Any] | None = None
+    on_success: Callable[[Any], Any] | None = None
 
 
 # ===================== Idempotency =====================
+
 
 class IdempotencyStore(ABC):
     """Abstract store for idempotency keys."""
 
     @abstractmethod
-    async def get(self, key: str) -> Optional[Any]:
+    async def get(self, key: str) -> Any | None:
         pass
 
     @abstractmethod
     async def set(self, key: str, value: Any, ttl: int = 3600) -> bool:
         """Set if not exists (atomic). Returns True if set, False if already exists."""
-        pass
 
     @abstractmethod
     async def delete(self, key: str) -> bool:
@@ -94,10 +98,10 @@ class InMemoryIdempotencyStore(IdempotencyStore):
     """In-memory idempotency store (for development/testing)."""
 
     def __init__(self):
-        self._store: Dict[str, tuple] = {}  # key -> (value, expiry)
+        self._store: dict[str, tuple] = {}  # key -> (value, expiry)
         self._lock = asyncio.Lock()
 
-    async def get(self, key: str) -> Optional[Any]:
+    async def get(self, key: str) -> Any | None:
         async with self._lock:
             if key in self._store:
                 value, expiry = self._store[key]
@@ -110,7 +114,7 @@ class InMemoryIdempotencyStore(IdempotencyStore):
     async def set(self, key: str, value: Any, ttl: int = 3600) -> bool:
         async with self._lock:
             if key in self._store:
-                existing_value, expiry = self._store[key]
+                _existing_value, expiry = self._store[key]
                 if expiry > time.time():
                     return False
             self._store[key] = (value, time.time() + ttl)
@@ -127,22 +131,29 @@ class InMemoryIdempotencyStore(IdempotencyStore):
 class RedisIdempotencyStore(IdempotencyStore):
     """Redis-backed idempotency store (for production)."""
 
-    def __init__(self, redis: Redis = None, redis_client: Redis = None, key_prefix: str = "idempotency:"):
+    def __init__(
+        self,
+        redis: Redis = None,
+        redis_client: Redis = None,
+        key_prefix: str = "idempotency:",
+    ):
         # Support both parameter names for compatibility
         self.redis = redis or redis_client
         self.key_prefix = key_prefix
 
-    async def get(self, key: str) -> Optional[Any]:
+    async def get(self, key: str) -> Any | None:
         full_key = f"{self.key_prefix}{key}"
         data = await self.redis.get(full_key)
         if data:
             import json
+
             return json.loads(data)
         return None
 
     async def set(self, key: str, value: Any, ttl: int = 3600) -> bool:
         full_key = f"{self.key_prefix}{key}"
         import json
+
         # Use SET NX for atomic check-and-set
         result = await self.redis.set(full_key, json.dumps(value), nx=True, ex=ttl)
         return result
@@ -162,18 +173,21 @@ class RedisIdempotencyStore(IdempotencyStore):
 
 # ===================== Retry Executor =====================
 
+
 class RetryExecutor:
     """Executes functions with retry logic and idempotency."""
 
-    def __init__(self, config: RetryConfig = None, idempotency_store: IdempotencyStore = None):
+    def __init__(
+        self, config: RetryConfig = None, idempotency_store: IdempotencyStore = None
+    ):
         self.config = config or RetryConfig()
         self.idempotency_store = idempotency_store or InMemoryIdempotencyStore()
-        self._circuit_breakers: Dict[str, 'CircuitBreaker'] = {}
+        self._circuit_breakers: dict[str, CircuitBreaker] = {}
 
     def _calculate_delay(self, attempt: int) -> float:
         """Calculate delay based on policy."""
         if self.config.policy == RetryPolicy.EXPONENTIAL:
-            delay = self.config.base_delay * (2 ** attempt)
+            delay = self.config.base_delay * (2**attempt)
         elif self.config.policy == RetryPolicy.LINEAR:
             delay = self.config.base_delay * (attempt + 1)
         elif self.config.policy == RetryPolicy.FIBONACCI:
@@ -192,7 +206,9 @@ class RetryExecutor:
 
         return max(0, delay)
 
-    def _is_retryable(self, exception: Exception, retryable_exceptions: tuple = None) -> bool:
+    def _is_retryable(
+        self, exception: Exception, retryable_exceptions: tuple | None = None
+    ) -> bool:
         """Check if exception is retryable."""
         # If custom retryable_exceptions provided at call time, ONLY those are retryable
         if retryable_exceptions:
@@ -219,10 +235,10 @@ class RetryExecutor:
         self,
         func: Callable[..., T],
         *args,
-        idempotency_key: str = None,
+        idempotency_key: str | None = None,
         idempotency_ttl: int = 3600,
-        retryable_exceptions: tuple = None,
-        **kwargs
+        retryable_exceptions: tuple | None = None,
+        **kwargs,
     ) -> T:
         """
         Execute function with retry logic.
@@ -248,7 +264,9 @@ class RetryExecutor:
 
                 # Success - store idempotency result
                 if idempotency_key:
-                    await self.idempotency_store.set(idempotency_key, result, idempotency_ttl)
+                    await self.idempotency_store.set(
+                        idempotency_key, result, idempotency_ttl
+                    )
 
                 if self.config.on_success:
                     self.config.on_success(result)
@@ -257,13 +275,17 @@ class RetryExecutor:
 
             except Exception as e:
                 last_exception = e
-                logger.warning(f"Attempt {attempt + 1}/{self.config.max_attempts} failed: {e}")
+                logger.warning(
+                    f"Attempt {attempt + 1}/{self.config.max_attempts} failed: {e}"
+                )
 
                 if self.config.on_retry:
                     self.config.on_retry(e, attempt)
 
                 # Check if we should retry
-                if attempt < self.config.max_attempts - 1 and self._is_retryable(e, retryable_exceptions):
+                if attempt < self.config.max_attempts - 1 and self._is_retryable(
+                    e, retryable_exceptions
+                ):
                     delay = self._calculate_delay(attempt)
                     logger.info(f"Retrying in {delay:.2f}s...")
                     await asyncio.sleep(delay)
@@ -280,30 +302,36 @@ class RetryExecutor:
             # Store failure to prevent retry storms
             await self.idempotency_store.set(
                 idempotency_key,
-                {"error": str(last_exception), "failed_at": datetime.utcnow().isoformat()},
-                idempotency_ttl
+                {
+                    "error": str(last_exception),
+                    "failed_at": datetime.utcnow().isoformat(),
+                },
+                idempotency_ttl,
             )
 
         raise last_exception
 
-    def get_circuit_breaker(self, name: str, failure_threshold: int = 5,
-                           recovery_timeout: float = 60.0) -> 'CircuitBreaker':
+    def get_circuit_breaker(
+        self, name: str, failure_threshold: int = 5, recovery_timeout: float = 60.0
+    ) -> "CircuitBreaker":
         """Get or create a circuit breaker."""
         if name not in self._circuit_breakers:
             self._circuit_breakers[name] = CircuitBreaker(
                 name=name,
                 failure_threshold=failure_threshold,
-                recovery_timeout=recovery_timeout
+                recovery_timeout=recovery_timeout,
             )
         return self._circuit_breakers[name]
 
 
 # ===================== Circuit Breaker =====================
 
+
 class CircuitState(Enum):
-    CLOSED = "closed"      # Normal operation
-    OPEN = "open"          # Failing, reject requests
+    CLOSED = "closed"  # Normal operation
+    OPEN = "open"  # Failing, reject requests
     HALF_OPEN = "half_open"  # Testing if service recovered
+
 
 # Alias for test compatibility - must be exported
 CircuitBreakerState = CircuitState
@@ -317,16 +345,23 @@ class CircuitBreakerOpenError(Exception):
 class CircuitBreaker:
     """Circuit breaker pattern implementation."""
 
-    def __init__(self, name: str = "default", failure_threshold: int = 5, recovery_timeout: float = 60.0):
+    def __init__(
+        self,
+        name: str = "default",
+        failure_threshold: int = 5,
+        recovery_timeout: float = 60.0,
+    ):
         self.name = name
         self.failure_threshold = failure_threshold
         self.recovery_timeout = recovery_timeout
         self._state = CircuitState.CLOSED
         self.failure_count = 0
-        self.last_failure_time: Optional[float] = None
+        self.last_failure_time: float | None = None
         self.success_count = 0
         self._lock = asyncio.Lock()
-        self._just_reopened = False  # Prevent immediate re-transition from HALF_OPEN failure
+        self._just_reopened = (
+            False  # Prevent immediate re-transition from HALF_OPEN failure
+        )
 
     async def call(self, func: Callable[..., T], *args, **kwargs) -> T:
         """Execute function with circuit breaker protection (async version)."""
@@ -349,7 +384,7 @@ class CircuitBreaker:
                 self._on_success()
             return result
 
-        except Exception as e:
+        except Exception:
             async with self._lock:
                 self._on_failure()
             raise
@@ -368,7 +403,7 @@ class CircuitBreaker:
             result = func(*args, **kwargs)
             self._on_success()
             return result
-        except Exception as e:
+        except Exception:
             self._on_failure()
             raise
 
@@ -380,7 +415,9 @@ class CircuitBreaker:
         self.last_failure_time = time.time()
         if self.failure_count >= self.failure_threshold:
             self.state = CircuitState.OPEN
-            logger.warning(f"Circuit breaker {self.name} OPENED after {self.failure_count} failures")
+            logger.warning(
+                f"Circuit breaker {self.name} OPENED after {self.failure_count} failures"
+            )
 
     def record_success(self):
         """Record a success (sync version for tests)."""
@@ -388,7 +425,9 @@ class CircuitBreaker:
         self.failure_count = 0
         if self.state == CircuitState.HALF_OPEN:
             self.success_count += 1
-            if self.success_count >= 1:  # Require 1 success to close (test compatibility)
+            if (
+                self.success_count >= 1
+            ):  # Require 1 success to close (test compatibility)
                 self.state = CircuitState.CLOSED
                 self.success_count = 0
                 logger.info(f"Circuit breaker {self.name} CLOSED")
@@ -401,7 +440,9 @@ class CircuitBreaker:
         self.failure_count = 0
         if self.state == CircuitState.HALF_OPEN:
             self.success_count += 1
-            if self.success_count >= 1:  # Require 1 success to close (test compatibility)
+            if (
+                self.success_count >= 1
+            ):  # Require 1 success to close (test compatibility)
                 self.state = CircuitState.CLOSED
                 self.success_count = 0
                 logger.info(f"Circuit breaker {self.name} CLOSED")
@@ -414,10 +455,14 @@ class CircuitBreaker:
             self._state = CircuitState.OPEN
             self.success_count = 0
             self._just_reopened = True
-            logger.warning(f"Circuit breaker {self.name} REOPENED from HALF_OPEN after failure")
+            logger.warning(
+                f"Circuit breaker {self.name} REOPENED from HALF_OPEN after failure"
+            )
         elif self.failure_count >= self.failure_threshold:
             self._state = CircuitState.OPEN
-            logger.warning(f"Circuit breaker {self.name} OPENED after {self.failure_count} failures")
+            logger.warning(
+                f"Circuit breaker {self.name} OPENED after {self.failure_count} failures"
+            )
 
     def _check_timeout_transition(self):
         """Check if timeout has passed and transition to HALF_OPEN if needed."""
@@ -449,19 +494,20 @@ class CircuitBreaker:
 
 # ===================== Decorators =====================
 
+
 def retryable(
     max_attempts: int = 3,
     base_delay: float = 1.0,
     policy: RetryPolicy = RetryPolicy.EXPONENTIAL,
-    retryable_exceptions: List[Type[Exception]] = None,
-    idempotency_key_param: str = None
+    retryable_exceptions: list[type[Exception]] | None = None,
+    idempotency_key_param: str | None = None,
 ):
     """Decorator for adding retry logic to functions."""
     config = RetryConfig(
         max_attempts=max_attempts,
         base_delay=base_delay,
         policy=policy,
-        retryable_exceptions=retryable_exceptions or [Exception]
+        retryable_exceptions=retryable_exceptions or [Exception],
     )
     executor = RetryExecutor(config)
 
@@ -471,7 +517,9 @@ def retryable(
             idempotency_key = None
             if idempotency_key_param and idempotency_key_param in kwargs:
                 idempotency_key = kwargs[idempotency_key_param]
-            return await executor.execute(func, *args, idempotency_key=idempotency_key, **kwargs)
+            return await executor.execute(
+                func, *args, idempotency_key=idempotency_key, **kwargs
+            )
 
         @functools.wraps(func)
         def sync_wrapper(*args, **kwargs):
@@ -480,16 +528,26 @@ def retryable(
                 idempotency_key = kwargs[idempotency_key_param]
             # For sync functions, run the async executor
             try:
-                loop = asyncio.get_running_loop()
+                asyncio.get_running_loop()
                 # If we're in a running loop, we can't use asyncio.run
                 # Create a new task and run it in the event loop
                 import concurrent.futures
+
                 with concurrent.futures.ThreadPoolExecutor() as pool:
-                    future = pool.submit(asyncio.run, executor.execute(func, *args, idempotency_key=idempotency_key, **kwargs))
+                    future = pool.submit(
+                        asyncio.run,
+                        executor.execute(
+                            func, *args, idempotency_key=idempotency_key, **kwargs
+                        ),
+                    )
                     return future.result()
             except RuntimeError:
                 # No running loop, safe to use asyncio.run
-                return asyncio.run(executor.execute(func, *args, idempotency_key=idempotency_key, **kwargs))
+                return asyncio.run(
+                    executor.execute(
+                        func, *args, idempotency_key=idempotency_key, **kwargs
+                    )
+                )
 
         if asyncio.iscoroutinefunction(func):
             return async_wrapper
@@ -500,6 +558,7 @@ def retryable(
 
 # ===================== Idempotency Key Generator =====================
 
+
 def generate_idempotency_key(prefix: str = "", *parts: str) -> str:
     """Generate a unique idempotency key."""
     timestamp = int(time.time() * 1000)
@@ -509,12 +568,12 @@ def generate_idempotency_key(prefix: str = "", *parts: str) -> str:
     return f"{prefix_str}{parts_str}-{timestamp}-{unique}"
 
 
-def extract_idempotency_key(request_headers: Dict[str, str]) -> Optional[str]:
+def extract_idempotency_key(request_headers: dict[str, str]) -> str | None:
     """Extract idempotency key from request headers."""
     return (
-        request_headers.get("Idempotency-Key") or
-        request_headers.get("idempotency-key") or
-        request_headers.get("X-Idempotency-Key")
+        request_headers.get("Idempotency-Key")
+        or request_headers.get("idempotency-key")
+        or request_headers.get("X-Idempotency-Key")
     )
 
 

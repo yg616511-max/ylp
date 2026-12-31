@@ -12,6 +12,7 @@ from pathlib import Path
 
 DB_PATH = Path("/root/YLPay/ghost-billing-lab/billing_ghost.db")
 
+
 def main():
     if not DB_PATH.is_file():
         print(f"Database not found: {DB_PATH}", file=sys.stderr)
@@ -27,10 +28,11 @@ def main():
     for (tbl,) in tables:
         print(f" - {tbl}")
         # Count rows in each table
-        cursor.execute(f"SELECT COUNT(*) FROM \"{tbl}\"")
+        cursor.execute(f'SELECT COUNT(*) FROM "{tbl}"')
         (cnt,) = cursor.fetchone()
         print(f"   {cnt} rows")
     conn.close()
+
 
 if __name__ == "__main__":
     main()

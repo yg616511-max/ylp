@@ -12,12 +12,11 @@ L3 计费触发层：计费引擎与扣款前校验
   这正是研究"幽灵扣款"所需的实验能力：不是模拟一个假流程，
   而是在真实代码路径上标记出"哪个校验被关掉后，扣款仍然成功"。
 """
-import time
-from dataclasses import dataclass
-from datetime import datetime, timezone, timedelta
-from typing import Optional
 
-from ..agreement.models import Subscription, PaymentAttempt, SubscriptionStatus
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from ..agreement.models import Subscription, SubscriptionStatus
 
 
 @dataclass
@@ -26,9 +25,10 @@ class BypassConfig:
     实验配置：控制哪些校验被关闭。
     默认全部开启（False 表示不绕过）。沙箱实验中逐项打开以观察效果。
     """
-    bypass_notification: bool = False   # True → 关闭 C7
-    bypass_time_window: bool = False    # True → 关闭 C8
-    bypass_amount_limit: bool = False   # True → 关闭 C9
+
+    bypass_notification: bool = False  # True → 关闭 C7
+    bypass_time_window: bool = False  # True → 关闭 C8
+    bypass_amount_limit: bool = False  # True → 关闭 C9
 
 
 @dataclass
@@ -78,8 +78,8 @@ def validate_amount(sub: Subscription, amount: str) -> tuple[bool, str]:
 def decide_charge(
     sub: Subscription,
     amount: str,
-    config: Optional[BypassConfig] = None,
-    now: Optional[datetime] = None,
+    config: BypassConfig | None = None,
+    now: datetime | None = None,
 ) -> ChargeDecision:
     """
     汇总三项校验，返回是否允许发起扣款。
@@ -91,7 +91,9 @@ def decide_charge(
 
     # 前置：协议必须处于 ACTIVE
     if sub.status != SubscriptionStatus.ACTIVE:
-        return ChargeDecision(False, f"协议状态 {sub.status} 不可扣款", {"status": False})
+        return ChargeDecision(
+            False, f"协议状态 {sub.status} 不可扣款", {"status": False}
+        )
 
     # C9 金额校验
     if config.bypass_amount_limit:
@@ -127,8 +129,11 @@ if __name__ == "__main__":
     from ..agreement.models import Subscription
 
     sub = Subscription(
-        user_id="u_001", plan_name="会员", amount="99.00",
-        single_amount_limit="99.00", gateway="midtrans",
+        user_id="u_001",
+        plan_name="会员",
+        amount="99.00",
+        single_amount_limit="99.00",
+        gateway="midtrans",
     )
     sub.activate("SUB_TEST_001")
 

@@ -11,7 +11,7 @@ L1 签约授权层
   本层代码用于在沙箱中验证：签约动作与支付动作是否可以被合并为
   一次用户点击。
 """
-from . import alipay_sign
-from . import midtrans_subscription
+
+from . import alipay_sign, midtrans_subscription
 
 __all__ = ["alipay_sign", "midtrans_subscription"]

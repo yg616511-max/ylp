@@ -3,8 +3,11 @@
 接口：alipay.trade.pay
 关键：auth_code 来自签约成功后保存的协议授权标识，放入 biz_content 内
 """
+
 import os
+
 from alipay import AliPay
+
 
 def charge_agreement(agreement_no: str, amount: str, out_trade_no: str) -> dict:
     """

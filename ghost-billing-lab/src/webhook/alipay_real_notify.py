@@ -2,11 +2,14 @@
 支付宝异步通知验签（真实）
 使用 python-alipay-sdk 的 verify 方法
 """
+
 import os
-from flask import Flask, request, Response
+
 from alipay import AliPay
+from flask import Flask, Response, request
 
 app = Flask(__name__)
+
 
 def get_client():
     return AliPay(
@@ -16,6 +19,7 @@ def get_client():
         sign_type="RSA2",
         debug=False,
     )
+
 
 @app.route("/alipay/notify", methods=["POST"])
 def notify():

@@ -11,24 +11,29 @@
   pip install pytest
   python -m pytest tests/ -v
 """
+
 import time
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-
 from src.agreement.models import (
-    Subscription, PaymentAttempt, Invoice,
-    SubscriptionStatus, AttemptStatus, InvoiceStatus,
+    Invoice,
+    PaymentAttempt,
+    Subscription,
+    SubscriptionStatus,
 )
 from src.billing.engine import (
-    BypassConfig, decide_charge, validate_amount, within_allowed_window,
+    BypassConfig,
+    decide_charge,
+    validate_amount,
+    within_allowed_window,
 )
 from src.billing.scheduler import Scheduler
-from src.ledger.ledger import Ledger, AccountType
-
+from src.ledger.ledger import AccountType, Ledger
 
 # ---------- 1. 协议状态机 ----------
+
 
 def test_activate_only_from_pending():
     sub = Subscription(user_id="u1", plan_name="p", amount="10")
@@ -49,9 +54,12 @@ def test_cancel_records_timestamp_and_reason():
 
 # ---------- 2. 计费校验 ----------
 
+
 def _active_sub(limit="99.00", amount="99.00") -> Subscription:
     sub = Subscription(
-        user_id="u1", plan_name="p", amount=amount,
+        user_id="u1",
+        plan_name="p",
+        amount=amount,
         single_amount_limit=limit,
     )
     sub.activate("GW_001")
@@ -67,7 +75,7 @@ def test_amount_exceeds_limit_blocked():
 
 def test_amount_within_limit_passes():
     sub = _active_sub(limit="99.00")
-    ok, msg = validate_amount(sub, "99.00")
+    ok, _msg = validate_amount(sub, "99.00")
     assert ok is True
 
 
@@ -91,7 +99,8 @@ def test_night_charge_passes_when_c8_bypassed():
     sub = _active_sub()
     night = datetime(2026, 1, 1, 3, 0, tzinfo=timezone(timedelta(hours=8)))
     decision = decide_charge(
-        sub, "99.00",
+        sub,
+        "99.00",
         BypassConfig(bypass_time_window=True),
         now=night,
     )
@@ -105,6 +114,7 @@ def test_day_charge_within_window():
 
 # ---------- 3. 调度器 ----------
 
+
 def test_scheduler_creates_attempt_only_when_allowed():
     sub = _active_sub()
     sub.next_billing_at = time.time() - 10
@@ -117,7 +127,9 @@ def test_scheduler_creates_attempt_only_when_allowed():
     # 关闭金额校验但金额超限：attempt 仍会创建（C9 被绕过）
     sub2 = _active_sub(limit="10.00", amount="99.00")
     sub2.next_billing_at = time.time() - 10
-    r2 = Scheduler([sub2], BypassConfig(bypass_amount_limit=True)).run_once(now=day.timestamp())
+    r2 = Scheduler([sub2], BypassConfig(bypass_amount_limit=True)).run_once(
+        now=day.timestamp()
+    )
     assert len(r2.attempts) == 1
 
 
@@ -129,6 +141,7 @@ def test_scheduler_skips_not_due():
 
 
 # ---------- 4. 账本 ----------
+
 
 def _paid_invoice(amount="99.00") -> Invoice:
     inv = Invoice(
@@ -158,8 +171,8 @@ def test_refund_reverses_revenue():
 
     revenue = ledger.account_balance("主营业务收入", AccountType.REVENUE)
     asset = ledger.account_balance("银行存款-midtrans", AccountType.ASSET)
-    assert revenue == Decimal("0")
-    assert asset == Decimal("0")
+    assert revenue == Decimal(0)
+    assert asset == Decimal(0)
 
 
 def test_all_transactions_balanced_in_summary():
@@ -177,8 +190,10 @@ def test_all_transactions_balanced_in_summary():
 
 # ---------- 5. 端到端一致性 ----------
 
+
 def test_invoice_only_for_successful_attempt():
     from src.webhook.invoice_handler import create_invoice_for_attempt
+
     sub = _active_sub()
     attempt = PaymentAttempt(subscription_id=sub.agreement_no, amount=sub.amount)
     attempt.mark_failed("E001", "declined")

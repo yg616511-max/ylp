@@ -3,22 +3,20 @@ Order State Machine Tests
 Tests for the actual implementation in app.core.order_state
 """
 
-import pytest
-from datetime import datetime
 from decimal import Decimal
-from sqlalchemy.orm import Session
 
-from app.core.models import CryptoOrder, CryptoOrderAuditLog
+import pytest
+from app.core.models import CryptoOrderAuditLog
 from app.core.order_state import (
-    CryptoOrderState,
-    CryptoOrderEvent,
     VALID_TRANSITIONS,
+    CryptoOrderEvent,
+    CryptoOrderState,
     OrderStateMachine,
-    OrderService,
     StateTransitionError,
     get_order_service,
 )
 from app.core.utils.crypto import generate_idempotency_key
+from sqlalchemy.orm import Session
 
 
 class TestCryptoOrderState:
@@ -27,10 +25,19 @@ class TestCryptoOrderState:
     def test_all_states_defined(self):
         """Test all expected states are defined."""
         expected_states = {
-            "created", "submitting", "submitted", "pending",
-            "partially_filled", "filled",
-            "withdrawing", "withdrawal_pending", "withdrawal_completed",
-            "completed", "cancelled", "failed", "expired",
+            "created",
+            "submitting",
+            "submitted",
+            "pending",
+            "partially_filled",
+            "filled",
+            "withdrawing",
+            "withdrawal_pending",
+            "withdrawal_completed",
+            "completed",
+            "cancelled",
+            "failed",
+            "expired",
         }
         actual_states = {s.value for s in CryptoOrderState}
         assert actual_states == expected_states
@@ -47,9 +54,17 @@ class TestCryptoOrderEvent:
     def test_all_events_defined(self):
         """Test all expected events are defined."""
         expected_events = {
-            "submit", "submitted", "fill", "partial_fill",
-            "withdraw", "withdrawal_submitted", "withdrawal_confirmed",
-            "cancel", "fail", "timeout", "retry"
+            "submit",
+            "submitted",
+            "fill",
+            "partial_fill",
+            "withdraw",
+            "withdrawal_submitted",
+            "withdrawal_confirmed",
+            "cancel",
+            "fail",
+            "timeout",
+            "retry",
         }
         actual_events = {e.value for e in CryptoOrderEvent}
         assert actual_events == expected_events
@@ -60,13 +75,17 @@ class TestValidTransitions:
 
     def test_created_has_valid_transitions(self):
         """Test CREATED state has valid transitions."""
-        transitions = [e for (s, e) in VALID_TRANSITIONS if s == CryptoOrderState.CREATED]
+        transitions = [
+            e for (s, e) in VALID_TRANSITIONS if s == CryptoOrderState.CREATED
+        ]
         assert CryptoOrderEvent.SUBMIT in transitions
         assert CryptoOrderEvent.CANCEL in transitions
 
     def test_submitted_has_valid_transitions(self):
         """Test SUBMITTED state has valid transitions."""
-        transitions = [e for (s, e) in VALID_TRANSITIONS if s == CryptoOrderState.SUBMITTED]
+        transitions = [
+            e for (s, e) in VALID_TRANSITIONS if s == CryptoOrderState.SUBMITTED
+        ]
         assert CryptoOrderEvent.FILL in transitions
         assert CryptoOrderEvent.PARTIAL_FILL in transitions
         assert CryptoOrderEvent.CANCEL in transitions
@@ -92,7 +111,11 @@ class TestValidTransitions:
 
     def test_retry_from_failed_states(self):
         """Test retry transitions from failed/expired/cancelled states."""
-        for state in [CryptoOrderState.FAILED, CryptoOrderState.EXPIRED, CryptoOrderState.CANCELLED]:
+        for state in [
+            CryptoOrderState.FAILED,
+            CryptoOrderState.EXPIRED,
+            CryptoOrderState.CANCELLED,
+        ]:
             transitions = [e for (s, e) in VALID_TRANSITIONS if s == state]
             assert CryptoOrderEvent.RETRY in transitions
             next_state = VALID_TRANSITIONS[(state, CryptoOrderEvent.RETRY)]
@@ -120,13 +143,21 @@ class TestOrderStateMachine:
     def test_can_transition(self, db_session: Session):
         """Test checking if transition is valid."""
         machine = OrderStateMachine(db_session)
-        assert machine.can_transition(CryptoOrderState.CREATED, CryptoOrderEvent.SUBMIT) is True
-        assert machine.can_transition(CryptoOrderState.CREATED, CryptoOrderEvent.FILL) is False
+        assert (
+            machine.can_transition(CryptoOrderState.CREATED, CryptoOrderEvent.SUBMIT)
+            is True
+        )
+        assert (
+            machine.can_transition(CryptoOrderState.CREATED, CryptoOrderEvent.FILL)
+            is False
+        )
 
     def test_transition_returns_new_state(self, db_session: Session):
         """Test transition returns the new state."""
         machine = OrderStateMachine(db_session)
-        new_state = machine.transition(CryptoOrderState.CREATED, CryptoOrderEvent.SUBMIT)
+        new_state = machine.transition(
+            CryptoOrderState.CREATED, CryptoOrderEvent.SUBMIT
+        )
         assert new_state == CryptoOrderState.SUBMITTING
 
     def test_invalid_transition_raises_error(self, db_session: Session):
@@ -162,15 +193,15 @@ class TestOrderService:
 
         order = service.create_order(
             user_id=1,
-            usdc_amount=Decimal("50"),
-            usdt_amount=Decimal("50"),
+            usdc_amount=Decimal(50),
+            usdt_amount=Decimal(50),
             idempotency_key=idem_key,
         )
 
         assert order.id is not None
         assert order.user_id == 1
-        assert order.usdc_amount == Decimal("50")
-        assert order.usdt_amount == Decimal("50")
+        assert order.usdc_amount == Decimal(50)
+        assert order.usdt_amount == Decimal(50)
         assert order.total_usdt == 100.0
         assert order.status == CryptoOrderState.CREATED.value
         assert order.idempotency_key == idem_key
@@ -180,19 +211,31 @@ class TestOrderService:
         service = get_order_service(db_session)
         idem_key = "duplicate_test_key"
 
-        service.create_order(user_id=1, usdc_amount=Decimal("100"), usdt_amount=Decimal("0"), idempotency_key=idem_key)
+        service.create_order(
+            user_id=1,
+            usdc_amount=Decimal(100),
+            usdt_amount=Decimal(0),
+            idempotency_key=idem_key,
+        )
 
         with pytest.raises(Exception) as exc_info:
-            service.create_order(user_id=1, usdc_amount=Decimal("200"), usdt_amount=Decimal("0"), idempotency_key=idem_key)
-        assert "already exists" in str(exc_info.value) or "UNIQUE constraint" in str(exc_info.value)
+            service.create_order(
+                user_id=1,
+                usdc_amount=Decimal(200),
+                usdt_amount=Decimal(0),
+                idempotency_key=idem_key,
+            )
+        assert "already exists" in str(exc_info.value) or "UNIQUE constraint" in str(
+            exc_info.value
+        )
 
     def test_get_order(self, db_session: Session):
         """Test getting order by ID."""
         service = get_order_service(db_session)
         order = service.create_order(
             user_id=1,
-            usdc_amount=Decimal("100"),
-            usdt_amount=Decimal("0"),
+            usdc_amount=Decimal(100),
+            usdt_amount=Decimal(0),
             idempotency_key="test_get_123",
         )
 
@@ -206,8 +249,8 @@ class TestOrderService:
         idem_key = "test_idem_get_456"
         order = service.create_order(
             user_id=1,
-            usdc_amount=Decimal("100"),
-            usdt_amount=Decimal("0"),
+            usdc_amount=Decimal(100),
+            usdt_amount=Decimal(0),
             idempotency_key=idem_key,
         )
 
@@ -219,9 +262,24 @@ class TestOrderService:
         """Test getting orders for a user."""
         service = get_order_service(db_session)
 
-        service.create_order(user_id=1, usdc_amount=Decimal("100"), usdt_amount=Decimal("0"), idempotency_key="user_1_a")
-        service.create_order(user_id=1, usdc_amount=Decimal("200"), usdt_amount=Decimal("0"), idempotency_key="user_1_b")
-        service.create_order(user_id=2, usdc_amount=Decimal("300"), usdt_amount=Decimal("0"), idempotency_key="user_2_a")
+        service.create_order(
+            user_id=1,
+            usdc_amount=Decimal(100),
+            usdt_amount=Decimal(0),
+            idempotency_key="user_1_a",
+        )
+        service.create_order(
+            user_id=1,
+            usdc_amount=Decimal(200),
+            usdt_amount=Decimal(0),
+            idempotency_key="user_1_b",
+        )
+        service.create_order(
+            user_id=2,
+            usdc_amount=Decimal(300),
+            usdt_amount=Decimal(0),
+            idempotency_key="user_2_a",
+        )
 
         user1_orders = service.get_user_orders(1)
         assert len(user1_orders) == 2
@@ -236,8 +294,8 @@ class TestOrderService:
         service = get_order_service(db_session)
         order = service.create_order(
             user_id=1,
-            usdc_amount=Decimal("100"),
-            usdt_amount=Decimal("0"),
+            usdc_amount=Decimal(100),
+            usdt_amount=Decimal(0),
             idempotency_key="submit_test",
         )
 
@@ -251,8 +309,8 @@ class TestOrderService:
         service = get_order_service(db_session)
         order = service.create_order(
             user_id=1,
-            usdc_amount=Decimal("100"),
-            usdt_amount=Decimal("0"),
+            usdc_amount=Decimal(100),
+            usdt_amount=Decimal(0),
             idempotency_key="fill_test",
         )
 
@@ -269,8 +327,8 @@ class TestOrderService:
         service = get_order_service(db_session)
         order = service.create_order(
             user_id=1,
-            usdc_amount=Decimal("100"),
-            usdt_amount=Decimal("0"),
+            usdc_amount=Decimal(100),
+            usdt_amount=Decimal(0),
             idempotency_key="cancel_test",
         )
 
@@ -283,8 +341,8 @@ class TestOrderService:
         service = get_order_service(db_session)
         order = service.create_order(
             user_id=1,
-            usdc_amount=Decimal("100"),
-            usdt_amount=Decimal("0"),
+            usdc_amount=Decimal(100),
+            usdt_amount=Decimal(0),
             idempotency_key="cancel_filled_test",
         )
 
@@ -300,8 +358,8 @@ class TestOrderService:
         service = get_order_service(db_session)
         order = service.create_order(
             user_id=1,
-            usdc_amount=Decimal("100"),
-            usdt_amount=Decimal("0"),
+            usdc_amount=Decimal(100),
+            usdt_amount=Decimal(0),
             idempotency_key="retry_test",
         )
 
@@ -321,15 +379,17 @@ class TestOrderService:
         service = get_order_service(db_session)
         order = service.create_order(
             user_id=1,
-            usdc_amount=Decimal("100"),
-            usdt_amount=Decimal("0"),
+            usdc_amount=Decimal(100),
+            usdt_amount=Decimal(0),
             idempotency_key="audit_test",
         )
 
         # Check audit log was created
-        audit_logs = db_session.query(CryptoOrderAuditLog).filter(
-            CryptoOrderAuditLog.order_id == order.id
-        ).all()
+        audit_logs = (
+            db_session.query(CryptoOrderAuditLog)
+            .filter(CryptoOrderAuditLog.order_id == order.id)
+            .all()
+        )
         assert len(audit_logs) >= 1
         assert audit_logs[0].to_state == "created"
 
@@ -343,8 +403,8 @@ class TestOrderStateMachineIntegration:
         service = get_order_service(db_session)
         order = service.create_order(
             user_id=1,
-            usdc_amount=Decimal("100"),
-            usdt_amount=Decimal("0"),
+            usdc_amount=Decimal(100),
+            usdt_amount=Decimal(0),
             idempotency_key="complete_flow",
         )
 
@@ -372,17 +432,17 @@ class TestOrderStateMachineIntegration:
         service = get_order_service(db_session)
         order = service.create_order(
             user_id=1,
-            usdc_amount=Decimal("100"),
-            usdt_amount=Decimal("0"),
+            usdc_amount=Decimal(100),
+            usdt_amount=Decimal(0),
             idempotency_key="partial_flow",
         )
 
         await service.submit_to_exchange(order.id, "exch_456")
 
         # Partial fill
-        order = await service.mark_filled(order.id, filled_qty=Decimal("50"))
+        order = await service.mark_filled(order.id, filled_qty=Decimal(50))
         assert order.status == CryptoOrderState.PARTIALLY_FILLED.value
 
         # Complete fill
-        order = await service.mark_filled(order.id, filled_qty=Decimal("100"))
+        order = await service.mark_filled(order.id, filled_qty=Decimal(100))
         assert order.status == CryptoOrderState.FILLED.value

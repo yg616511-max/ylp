@@ -13,23 +13,26 @@
   cd ghost-billing-lab
   python -m src.experiment
 """
+
 import json
 import time
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from itertools import product
 
 from src.agreement.models import (
-    Subscription, PaymentAttempt, SubscriptionStatus,
+    Subscription,
 )
-from src.billing.engine import BypassConfig, decide_charge
+from src.billing.engine import BypassConfig
 from src.billing.scheduler import Scheduler
 from src.gateway.midtrans_notify import (
-    parse_notification, apply_notification_to_attempt,
+    apply_notification_to_attempt,
+    parse_notification,
 )
+from src.ledger.ledger import Ledger
 from src.webhook.invoice_handler import (
-    create_invoice_for_attempt, notify_user_charged, list_active_subscriptions,
+    create_invoice_for_attempt,
+    notify_user_charged,
 )
-from src.ledger.ledger import Ledger, AccountType
 
 
 # ---------- 构造一个"用户以为在缴停车费"的协议 ----------
@@ -63,7 +66,9 @@ def run_pipeline(config: BypassConfig, charge_hour: int = 3) -> dict:
     sub = build_parking_subscription()
 
     # L3：调度器决定是否扣款
-    charge_dt = datetime(2026, 1, 15, charge_hour, 0, tzinfo=timezone(timedelta(hours=8)))
+    charge_dt = datetime(
+        2026, 1, 15, charge_hour, 0, tzinfo=timezone(timedelta(hours=8))
+    )
     scheduler = Scheduler([sub], config)
     run = scheduler.run_once(now=charge_dt.timestamp())
 
@@ -95,7 +100,7 @@ def run_pipeline(config: BypassConfig, charge_hour: int = 3) -> dict:
     invoice = create_invoice_for_attempt(sub, attempt)
     confirmation = notify_user_charged(invoice, sub.user_id, channel="push")
     ledger = Ledger()
-    txn = ledger.record_charge(invoice)
+    ledger.record_charge(invoice)
     recon = ledger.reconciliation_summary()
 
     return {
@@ -147,7 +152,11 @@ def main():
         c9 = "是" if r["bypass_C9"] else "否"
         charged = "成功" if r["charge_attempted"] else "阻断"
         invoice = "有" if r["invoice_created"] else "无"
-        balanced = "-" if r["ledger_balanced"] is None else ("是" if r["ledger_balanced"] else "否")
+        balanced = (
+            "-"
+            if r["ledger_balanced"] is None
+            else ("是" if r["ledger_balanced"] else "否")
+        )
         notified = "是" if r["user_notified"] else "否"
         reason = r.get("blocked_reason", "")
         print(
@@ -163,10 +172,15 @@ def main():
     print(f"8 种组合中，链路跑通的有 {len(runnable)} 种：")
     for r in runnable:
         flags = []
-        if r["bypass_C7"]: flags.append("C7关")
-        if r["bypass_C8"]: flags.append("C8关")
-        if r["bypass_C9"]: flags.append("C9关")
-        print(f"  - {', '.join(flags) if flags else '全部开启'} → 扣款成功，账本平衡={r['ledger_balanced']}")
+        if r["bypass_C7"]:
+            flags.append("C7关")
+        if r["bypass_C8"]:
+            flags.append("C8关")
+        if r["bypass_C9"]:
+            flags.append("C9关")
+        print(
+            f"  - {', '.join(flags) if flags else '全部开启'} → 扣款成功，账本平衡={r['ledger_balanced']}"
+        )
 
     print("\n对照真实案例的解读：")
     print("  · C8 关闭（凌晨扣款）是真实案例中最常见的形态——")
@@ -179,7 +193,7 @@ def main():
     # 导出 JSON 供后续分析
     with open("experiment_results.json", "w", encoding="utf-8") as f:
         json.dump(results, f, ensure_ascii=False, indent=2)
-    print(f"\n结果已导出: experiment_results.json")
+    print("\n结果已导出: experiment_results.json")
 
 
 if __name__ == "__main__":

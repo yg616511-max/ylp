@@ -22,13 +22,11 @@ L4 支付网关层：Midtrans 订阅扣款通知处理
   如果商户在创建订阅时未向用户充分告知扣款周期和金额，
   用户将在没有任何商户侧交互的情况下被持续扣款。
 """
-import hashlib
-import json
-import os
-from dataclasses import dataclass
-from typing import Optional
 
-from ..agreement.models import PaymentAttempt, AttemptStatus
+import hashlib
+from dataclasses import dataclass
+
+from ..agreement.models import PaymentAttempt
 
 
 @dataclass
@@ -37,17 +35,18 @@ class SubscriptionNotification:
     Midtrans 订阅 HTTP Notification 的解析结果。
     字段依据官方文档示例 [citation:6][citation:17]。
     """
+
     raw: dict
     subscription_id: str
     status_code: str
     status_message: str
     event_name: str
-    transaction_id: Optional[str] = None
-    order_id: Optional[str] = None
-    gross_amount: Optional[str] = None
-    transaction_status: Optional[str] = None
-    payment_type: Optional[str] = None
-    signature_key: Optional[str] = None
+    transaction_id: str | None = None
+    order_id: str | None = None
+    gross_amount: str | None = None
+    transaction_status: str | None = None
+    payment_type: str | None = None
+    signature_key: str | None = None
 
 
 def parse_notification(payload: dict) -> SubscriptionNotification:
@@ -91,7 +90,7 @@ def verify_signature(notif: SubscriptionNotification, server_key: str) -> bool:
 def apply_notification_to_attempt(
     notif: SubscriptionNotification,
     attempt: PaymentAttempt,
-    server_key: Optional[str] = None,
+    server_key: str | None = None,
 ) -> PaymentAttempt:
     """
     将通知结果写入 PaymentAttempt。
@@ -135,7 +134,9 @@ if __name__ == "__main__":
     print(f"  gross_amount: {notif.gross_amount}")
 
     # 模拟写入 PaymentAttempt
-    attempt = PaymentAttempt(subscription_id=notif.subscription_id, amount=notif.gross_amount)
+    attempt = PaymentAttempt(
+        subscription_id=notif.subscription_id, amount=notif.gross_amount
+    )
     apply_notification_to_attempt(notif, attempt)
     print(f"\nPaymentAttempt 状态: {attempt.status}, txn: {attempt.gateway_txn_id}")
 

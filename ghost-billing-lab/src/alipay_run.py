@@ -7,9 +7,12 @@
   python -m src.alipay_run sign    生成签约页面保存到 sign.html
   python -m src.alipay_run charge  对已有协议发起扣款（需先改 agreement_no）
 """
+
 import sys
 from pathlib import Path
+
 from dotenv import load_dotenv
+
 load_dotenv()
 
 from src.consent.alipay_real_sign import create_sign_page
@@ -31,4 +34,5 @@ if __name__ == "__main__":
             out_trade_no=f"TEST_{__import__('time').time_ns()}",
         )
         import json
+
         print(json.dumps(result, ensure_ascii=False, indent=2))

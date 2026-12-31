@@ -2,7 +2,6 @@
 Digital Wallet API Tests
 """
 
-import pytest
 from fastapi.testclient import TestClient
 
 
@@ -83,10 +82,12 @@ class TestWalletsBind:
         assert response.status_code == 400
         assert "already bound" in response.json()["detail"].lower()
 
-    def test_bind_max_wallets_per_provider(self, client: TestClient, auth_headers, db_session, test_user):
+    def test_bind_max_wallets_per_provider(
+        self, client: TestClient, auth_headers, db_session, test_user
+    ):
         """Test binding more than 3 wallets per provider."""
-        from app.core.utils.crypto import encrypt_sensitive, hash_provider_user_id
         from app.core.models import Wallet
+        from app.core.utils.crypto import encrypt_sensitive, hash_provider_user_id
 
         # Add 3 wechat wallets
         for i in range(3):
@@ -125,10 +126,12 @@ class TestWalletsList:
         assert len(data) >= 1
         assert data[0]["provider"] == "wechat"
 
-    def test_list_wallets_filter_by_provider(self, client: TestClient, auth_headers, test_wallet, db_session, test_user):
+    def test_list_wallets_filter_by_provider(
+        self, client: TestClient, auth_headers, test_wallet, db_session, test_user
+    ):
         """Test filtering wallets by provider."""
-        from app.core.utils.crypto import encrypt_sensitive, hash_provider_user_id
         from app.core.models import Wallet
+        from app.core.utils.crypto import encrypt_sensitive, hash_provider_user_id
 
         # Add Alipay wallet
         alipay = Wallet(
@@ -177,10 +180,12 @@ class TestWalletsUpdate:
         assert response.status_code == 200
         assert response.json()["alias"] == "Updated Alias"
 
-    def test_update_wallet_set_default(self, client: TestClient, auth_headers, test_wallet, db_session, test_user):
+    def test_update_wallet_set_default(
+        self, client: TestClient, auth_headers, test_wallet, db_session, test_user
+    ):
         """Test setting wallet as default for provider."""
-        from app.core.utils.crypto import encrypt_sensitive, hash_provider_user_id
         from app.core.models import Wallet
+        from app.core.utils.crypto import encrypt_sensitive, hash_provider_user_id
 
         # Create another wallet of same provider
         wallet2 = Wallet(

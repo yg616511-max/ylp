@@ -4,10 +4,9 @@ FastAPI entry point for YLPay backend.
 """
 
 import uvicorn
+from app.api.v1 import auth, cards, config, crypto, orders, wallets
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
-from app.api.v1 import auth, cards, wallets, crypto, orders, config
 
 app = FastAPI(title="YLPay API", version="1.0.0")
 
@@ -28,15 +27,18 @@ app.include_router(crypto.router, prefix="/crypto", tags=["crypto"])
 app.include_router(orders.router, prefix="/orders", tags=["orders"])
 app.include_router(config.router, prefix="/config", tags=["config"])
 
+
 @app.on_event("startup")
 async def startup_event():
     # Perform any startup tasks (e.g., init connections)
     pass
 
+
 @app.on_event("shutdown")
 async def shutdown_event():
     # Cleanup resources
     pass
+
 
 if __name__ == "__main__":
     uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)
