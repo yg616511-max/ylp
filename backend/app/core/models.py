@@ -37,15 +37,9 @@ class User(Base):
 
     # Relationships
     cards = relationship("Card", back_populates="user", cascade="all, delete-orphan")
-    wallets = relationship(
-        "Wallet", back_populates="user", cascade="all, delete-orphan"
-    )
-    transactions = relationship(
-        "Transaction", back_populates="user", cascade="all, delete-orphan"
-    )
-    crypto_orders = relationship(
-        "CryptoOrder", back_populates="user", cascade="all, delete-orphan"
-    )
+    wallets = relationship("Wallet", back_populates="user", cascade="all, delete-orphan")
+    transactions = relationship("Transaction", back_populates="user", cascade="all, delete-orphan")
+    crypto_orders = relationship("CryptoOrder", back_populates="user", cascade="all, delete-orphan")
 
 
 class Card(Base):
@@ -114,9 +108,7 @@ class Wallet(Base):
     __tablename__ = "wallets"
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
-    provider = Column(
-        String(20), nullable=False, index=True
-    )  # "wechat", "alipay", "unionpay"
+    provider = Column(String(20), nullable=False, index=True)  # "wechat", "alipay", "unionpay"
 
     # Hash for duplicate detection (HMAC-SHA256)
     provider_user_id_hash = Column(String(64), nullable=False, index=True)
@@ -223,9 +215,7 @@ class CryptoOrder(Base):
 
     # Timestamps
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
-    updated_at = Column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, index=True
-    )
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, index=True)
     submitted_at = Column(DateTime, nullable=True)
     filled_at = Column(DateTime, nullable=True)
     withdrawal_initiated_at = Column(DateTime, nullable=True)
@@ -258,9 +248,7 @@ class CryptoOrderAuditLog(Base):
     __tablename__ = "crypto_order_audit_log"
 
     id = Column(Integer, primary_key=True, index=True)
-    order_id = Column(
-        Integer, ForeignKey("crypto_orders.id"), nullable=False, index=True
-    )
+    order_id = Column(Integer, ForeignKey("crypto_orders.id"), nullable=False, index=True)
     from_state = Column(String(30), nullable=False)
     to_state = Column(String(30), nullable=False)
     trigger = Column(String(30), nullable=False)

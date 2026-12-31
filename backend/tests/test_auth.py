@@ -163,9 +163,7 @@ class TestAuthMe:
 
     def test_get_me_invalid_token(self, client: TestClient):
         """Test getting current user with invalid token."""
-        response = client.get(
-            "/auth/me", headers={"Authorization": "Bearer invalid_token"}
-        )
+        response = client.get("/auth/me", headers={"Authorization": "Bearer invalid_token"})
         assert response.status_code == 401
 
 

@@ -89,9 +89,7 @@ async def list_configs(
     return [
         ConfigResponse(
             key=c.key,
-            value=c.value
-            if not c.is_sensitive or include_sensitive
-            else "***HIDDEN***",
+            value=c.value if not c.is_sensitive or include_sensitive else "***HIDDEN***",
             description=c.description,
             is_sensitive=c.is_sensitive,
             category=c.category,
@@ -125,9 +123,7 @@ async def get_config(
     )
 
 
-@router.post(
-    "/admin/configs", response_model=ConfigResponse, status_code=status.HTTP_201_CREATED
-)
+@router.post("/admin/configs", response_model=ConfigResponse, status_code=status.HTTP_201_CREATED)
 async def create_config(
     config_data: ConfigCreate,
     db: Session = Depends(get_db),
@@ -375,9 +371,7 @@ async def system_status(
     if current_user.is_superuser:
         # Detailed status for admin
         maint_config = db.query(Config).filter(Config.key == "maintenance_mode").first()
-        maintenance_mode = (
-            maint_config.value.lower() == "true" if maint_config else False
-        )
+        maintenance_mode = maint_config.value.lower() == "true" if maint_config else False
 
         return {
             "status": "maintenance" if maintenance_mode else "operational",

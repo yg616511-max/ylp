@@ -1,4 +1,3 @@
-from app.core.enums import OrderStatus, TransferStatus
 """
 Crypto Service - Complete Implementation
 Integrates exchange clients, order state machine, retry logic, and idempotency.
@@ -11,6 +10,7 @@ from typing import Any
 
 from app.core.callbacks import CallbackRegistry, VerificationResult
 from app.core.db import SessionLocal
+from app.core.enums import OrderStatus, TransferStatus
 from app.core.exchanges import (
     ExchangeError,
     ExchangeName,
@@ -120,9 +120,7 @@ class CryptoService:
         if idempotency_key:
             existing = self.order_service.get_order_by_idempotency_key(idempotency_key)
             if existing:
-                logger.info(
-                    f"Idempotent order creation: returning existing order {existing.id}"
-                )
+                logger.info(f"Idempotent order creation: returning existing order {existing.id}")
                 return existing
 
         # Generate idempotency key if not provided
@@ -174,9 +172,7 @@ class CryptoService:
             raise ValueError(f"Order {order_id} not found")
 
         if order.status != CryptoOrderState.CREATED.value:
-            raise ValueError(
-                f"Order {order_id} cannot be executed from state: {order.status}"
-            )
+            raise ValueError(f"Order {order_id} cannot be executed from state: {order.status}")
 
         # Get target address from config if not provided
         if auto_withdraw and not target_address:
@@ -324,9 +320,7 @@ class CryptoService:
             history = await client.get_withdrawal_history(coin=coin)
 
             for w in history:
-                if w.id == withdraw_order_id or (
-                    w.txId and w.txId == withdraw_order_id
-                ):
+                if w.id == withdraw_order_id or (w.txId and w.txId == withdraw_order_id):
                     if w.status == TransferStatus.COMPLETED:
                         return w
                     elif w.status == TransferStatus.FAILED:
@@ -347,9 +341,7 @@ class CryptoService:
         # For now, return from environment
         import os
 
-        return os.getenv(
-            "RECEIVE_ADDRESS", "0x0000000000000000000000000000000000000000"
-        )
+        return os.getenv("RECEIVE_ADDRESS", "0x0000000000000000000000000000000000000000")
 
     # ===================== Callback Handling =====================
 
@@ -407,9 +399,7 @@ class CryptoService:
             if client_order_id and client_order_id.startswith("ylpay-"):
                 await self._handle_order_update(client_order_id, state, data)
 
-    async def _handle_order_update(
-        self, client_order_id: str, status: str, raw_data: dict
-    ):
+    async def _handle_order_update(self, client_order_id: str, status: str, raw_data: dict):
         """Handle order status update from exchange."""
         # Map exchange status to our events
         status_map = {
@@ -428,9 +418,7 @@ class CryptoService:
         # Find order by client_order_id
         order = (
             self.db.query(CryptoOrder)
-            .filter(
-                CryptoOrder.idempotency_key == client_order_id.replace("ylpay-", "")
-            )
+            .filter(CryptoOrder.idempotency_key == client_order_id.replace("ylpay-", ""))
             .first()
         )
 
@@ -440,9 +428,7 @@ class CryptoService:
             except Exception as e:
                 logger.error(f"Failed to process order update: {e}")
 
-    async def _handle_withdrawal_update(
-        self, withdraw_id: str, status: str, raw_data: dict
-    ):
+    async def _handle_withdrawal_update(self, withdraw_id: str, status: str, raw_data: dict):
         """Handle withdrawal status update from exchange."""
         status_map = {
             "COMPLETED": CryptoOrderEvent.WITHDRAWAL_CONFIRMED,
@@ -454,11 +440,7 @@ class CryptoService:
             return
 
         # Find order by withdrawal id
-        order = (
-            self.db.query(CryptoOrder)
-            .filter(CryptoOrder.withdrawal_id == withdraw_id)
-            .first()
-        )
+        order = self.db.query(CryptoOrder).filter(CryptoOrder.withdrawal_id == withdraw_id).first()
 
         if order:
             try:

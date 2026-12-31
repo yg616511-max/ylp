@@ -61,12 +61,8 @@ class TokenResponse(BaseModel):
 # ===================== Routes =====================
 
 
-@router.post(
-    "/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED
-)
-async def register(
-    user_data: UserRegister, request: Request, db: Session = Depends(get_db)
-):
+@router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+async def register(user_data: UserRegister, request: Request, db: Session = Depends(get_db)):
     """Register a new user."""
     # Check if username exists
     if db.query(User).filter(User.username == user_data.username).first():
@@ -125,9 +121,7 @@ async def login(
     # Find user by username or email
     user = (
         db.query(User)
-        .filter(
-            (User.username == form_data.username) | (User.email == form_data.username)
-        )
+        .filter((User.username == form_data.username) | (User.email == form_data.username))
         .first()
     )
 
@@ -174,9 +168,7 @@ async def get_current_user_info(current_user: User = Depends(get_current_active_
         email=current_user.email,
         is_active=current_user.is_active,
         is_verified=current_user.is_verified,
-        created_at=current_user.created_at.isoformat()
-        if current_user.created_at
-        else None,
+        created_at=current_user.created_at.isoformat() if current_user.created_at else None,
     )
 
 
@@ -198,9 +190,7 @@ async def refresh_token(current_user: User = Depends(get_current_active_user)):
             email=current_user.email,
             is_active=current_user.is_active,
             is_verified=current_user.is_verified,
-            created_at=current_user.created_at.isoformat()
-            if current_user.created_at
-            else None,
+            created_at=current_user.created_at.isoformat() if current_user.created_at else None,
         ),
     )
 
@@ -208,9 +198,7 @@ async def refresh_token(current_user: User = Depends(get_current_active_user)):
 @router.post("/logout")
 async def logout(current_user: User = Depends(get_current_active_user)):
     """Logout (client-side token removal, server-side no-op for stateless JWT)."""
-    return {
-        "message": "Successfully logged out. Please remove token from client storage."
-    }
+    return {"message": "Successfully logged out. Please remove token from client storage."}
 
 
 # ===================== Password Management =====================
@@ -292,9 +280,7 @@ async def update_profile(
         email=current_user.email,
         is_active=current_user.is_active,
         is_verified=current_user.is_verified,
-        created_at=current_user.created_at.isoformat()
-        if current_user.created_at
-        else None,
+        created_at=current_user.created_at.isoformat() if current_user.created_at else None,
     )
 
 

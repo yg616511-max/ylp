@@ -71,9 +71,7 @@ class ExchangeConfig:
 
 
 class ExchangeError(Exception):
-    def __init__(
-        self, message: str, code: str | None = None, response: dict | None = None
-    ):
+    def __init__(self, message: str, code: str | None = None, response: dict | None = None):
         super().__init__(message)
         self.code = code
         self.response = response
@@ -290,9 +288,7 @@ class BaseExchangeClient(ABC):
         pass
 
     @abstractmethod
-    async def get_deposit_address(
-        self, coin: str, network: str | None = None
-    ) -> DepositAddress:
+    async def get_deposit_address(self, coin: str, network: str | None = None) -> DepositAddress:
         pass
 
     @abstractmethod
@@ -380,9 +376,7 @@ class BinanceClient(BaseExchangeClient):
         return balances
 
     async def get_ticker_price(self, symbol: str) -> TickerPrice:
-        data = await self._request(
-            "GET", "/api/v3/ticker/price", params={"symbol": symbol}
-        )
+        data = await self._request("GET", "/api/v3/ticker/price", params={"symbol": symbol})
         return TickerPrice(symbol=data["symbol"], price=Decimal(data["price"]))
 
     async def place_order(self, order: OrderRequest) -> OrderResponse:
@@ -430,14 +424,10 @@ class BinanceClient(BaseExchangeClient):
             params["orderId"] = order_id
         if client_order_id:
             params["origClientOrderId"] = client_order_id
-        data = await self._request(
-            "DELETE", "/api/v3/order", params=params, signed=True
-        )
+        data = await self._request("DELETE", "/api/v3/order", params=params, signed=True)
         return self._parse_order_response(data)
 
-    async def get_deposit_address(
-        self, coin: str, network: str | None = None
-    ) -> DepositAddress:
+    async def get_deposit_address(self, coin: str, network: str | None = None) -> DepositAddress:
         params = {"coin": coin}
         if network:
             params["network"] = network
@@ -581,9 +571,7 @@ class HuobiClient(BaseExchangeClient):
         params["AccessKeyId"] = self.config.api_key
         params["SignatureMethod"] = "HmacSHA256"
         params["SignatureVersion"] = "2"
-        params["Timestamp"] = time.strftime(
-            "%Y-%m-%dT%H:%M:%S", time.gmtime(timestamp / 1000)
-        )
+        params["Timestamp"] = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(timestamp / 1000))
 
         # Sort parameters
         sorted_params = sorted(params.items())
@@ -624,16 +612,12 @@ class HuobiClient(BaseExchangeClient):
     async def get_balances(self) -> list[Balance]:
         # Huobi requires getting account ID first
         accounts = await self._request("GET", "/v1/account/accounts")
-        spot_account = next(
-            (a for a in accounts.get("data", []) if a["type"] == "spot"), None
-        )
+        spot_account = next((a for a in accounts.get("data", []) if a["type"] == "spot"), None)
         if not spot_account:
             return []
 
         account_id = spot_account["id"]
-        data = await self._request(
-            "GET", f"/v1/account/accounts/{account_id}/balance", signed=True
-        )
+        data = await self._request("GET", f"/v1/account/accounts/{account_id}/balance", signed=True)
 
         balances = []
         for b in data.get("data", {}).get("list", []):
@@ -647,9 +631,7 @@ class HuobiClient(BaseExchangeClient):
     async def get_ticker_price(self, symbol: str) -> TickerPrice:
         # Huobi uses lowercase symbols like "btcusdt"
         hb_symbol = symbol.lower()
-        data = await self._request(
-            "GET", "/market/detail/merged", params={"symbol": hb_symbol}
-        )
+        data = await self._request("GET", "/market/detail/merged", params={"symbol": hb_symbol})
         tick = data.get("tick", {})
         return TickerPrice(symbol=symbol, price=Decimal(str(tick.get("close", 0))))
 
@@ -660,9 +642,7 @@ class HuobiClient(BaseExchangeClient):
             "account-id": await self._get_spot_account_id(),
             "symbol": hb_symbol,
             "type": self._map_order_type(order),
-            "amount": str(order.quantity)
-            if order.quantity
-            else str(order.quoteOrderQty),
+            "amount": str(order.quantity) if order.quantity else str(order.quoteOrderQty),
             "source": "spot-api",
         }
         if order.price and order.type == OrderType.LIMIT:
@@ -670,9 +650,7 @@ class HuobiClient(BaseExchangeClient):
         if order.newClientOrderId:
             params["client-order-id"] = order.newClientOrderId
 
-        data = await self._request(
-            "POST", "/v1/order/orders/place", params=params, signed=True
-        )
+        data = await self._request("POST", "/v1/order/orders/place", params=params, signed=True)
         order_id = data.get("data")
         if not order_id:
             raise ExchangeError("Failed to place order", response=data)
@@ -685,9 +663,7 @@ class HuobiClient(BaseExchangeClient):
         client_order_id: str | None = None,
     ) -> OrderResponse:
         if order_id:
-            data = await self._request(
-                "GET", f"/v1/order/orders/{order_id}", signed=True
-            )
+            data = await self._request("GET", f"/v1/order/orders/{order_id}", signed=True)
         elif client_order_id:
             data = await self._request(
                 "GET",
@@ -706,23 +682,17 @@ class HuobiClient(BaseExchangeClient):
         client_order_id: str | None = None,
     ) -> OrderResponse:
         if order_id:
-            await self._request(
-                "POST", f"/v1/order/orders/{order_id}/submitcancel", signed=True
-            )
+            await self._request("POST", f"/v1/order/orders/{order_id}/submitcancel", signed=True)
         else:
             raise ValueError("order_id required for Huobi cancel")
         # Return updated order
         return await self.get_order(symbol, order_id=order_id)
 
-    async def get_deposit_address(
-        self, coin: str, network: str | None = None
-    ) -> DepositAddress:
+    async def get_deposit_address(self, coin: str, network: str | None = None) -> DepositAddress:
         params = {"currency": coin.lower()}
         if network:
             params["chain"] = network
-        data = await self._request(
-            "GET", "/v2/account/deposit/address", params=params, signed=True
-        )
+        data = await self._request("GET", "/v2/account/deposit/address", params=params, signed=True)
         addr_data = data.get("data", [{}])[0]
         return DepositAddress(
             coin=coin,
@@ -744,9 +714,7 @@ class HuobiClient(BaseExchangeClient):
         if withdrawal.withdrawOrderId:
             params["client-order-id"] = withdrawal.withdrawOrderId
 
-        data = await self._request(
-            "POST", "/v1/dw/withdraw/api/create", params=params, signed=True
-        )
+        data = await self._request("POST", "/v1/dw/withdraw/api/create", params=params, signed=True)
         withdraw_id = data.get("data")
         return WithdrawalResponse(
             id=str(withdraw_id),
@@ -771,9 +739,7 @@ class HuobiClient(BaseExchangeClient):
             params["start-time"] = start_time
         if end_time:
             params["end-time"] = end_time
-        data = await self._request(
-            "GET", "/v1/dw/withdraw/query", params=params, signed=True
-        )
+        data = await self._request("GET", "/v1/dw/withdraw/query", params=params, signed=True)
         return [
             WithdrawalResponse(
                 id=str(w["id"]),
@@ -818,16 +784,12 @@ class HuobiClient(BaseExchangeClient):
             clientOrderId=data.get("client-order-id", ""),
             symbol=data.get("symbol", "").upper(),
             side=side,
-            type=OrderType.MARKET
-            if "market" in data.get("type", "")
-            else OrderType.LIMIT,
+            type=OrderType.MARKET if "market" in data.get("type", "") else OrderType.LIMIT,
             status=self._map_huobi_order_status(data.get("state", "")),
             origQty=Decimal(str(data.get("amount", 0))),
             executedQty=Decimal(str(data.get("field-amount", 0))),
             price=Decimal(str(data.get("price", 0))),
-            avgPrice=Decimal(str(data.get("price", 0)))
-            if data.get("field-amount")
-            else None,
+            avgPrice=Decimal(str(data.get("price", 0))) if data.get("field-amount") else None,
             cummulativeQuoteQty=Decimal(str(data.get("field-cash-amount", 0))),
             time=data.get("created-at", 0),
             updateTime=data.get("updated-at"),
@@ -1005,16 +967,12 @@ class ExchangeService:
                 if "duplicate" in str(e).lower() or "already exists" in str(e).lower():
                     # Try to fetch existing order
                     try:
-                        return await client.get_order(
-                            symbol, client_order_id=client_order_id
-                        )
+                        return await client.get_order(symbol, client_order_id=client_order_id)
                     except Exception:
                         pass
                 raise
 
-        raise ExchangeError(
-            f"Order placement failed after {max_retries} retries: {last_error}"
-        )
+        raise ExchangeError(f"Order placement failed after {max_retries} retries: {last_error}")
 
     # --- Idempotent Withdrawal ---
     async def withdraw_idempotent(
@@ -1055,18 +1013,14 @@ class ExchangeService:
                     # Try to fetch existing withdrawal
                     history = await client.get_withdrawal_history(coin=coin)
                     for w in history:
-                        if w.id == withdraw_order_id or (
-                            w.txId and w.txId == withdraw_order_id
-                        ):
+                        if w.id == withdraw_order_id or (w.txId and w.txId == withdraw_order_id):
                             return w
                 if attempt < max_retries - 1:
                     await asyncio.sleep(2**attempt)
                     continue
                 raise
 
-        raise ExchangeError(
-            f"Withdrawal failed after {max_retries} retries: {last_error}"
-        )
+        raise ExchangeError(f"Withdrawal failed after {max_retries} retries: {last_error}")
 
     # --- Auto Transfer: Purchase Crypto and Transfer to External Address ---
     async def purchase_and_transfer(

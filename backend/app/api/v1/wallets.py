@@ -77,9 +77,7 @@ class WalletUpdate(BaseModel):
 # ===================== Routes =====================
 
 
-@router.post(
-    "/bind", response_model=WalletResponse, status_code=status.HTTP_201_CREATED
-)
+@router.post("/bind", response_model=WalletResponse, status_code=status.HTTP_201_CREATED)
 async def bind_wallet(
     wallet_data: WalletBind,
     db: Session = Depends(get_db),
@@ -87,9 +85,7 @@ async def bind_wallet(
 ):
     """Bind a digital wallet (encrypts provider_user_id)."""
     # Check if user already has this provider bound
-    provider_hash = Wallet.hash_provider_user_id(
-        wallet_data.provider, wallet_data.provider_user_id
-    )
+    provider_hash = Wallet.hash_provider_user_id(wallet_data.provider, wallet_data.provider_user_id)
     existing = (
         db.query(Wallet)
         .filter(
@@ -144,9 +140,7 @@ async def bind_wallet(
         alias=wallet_data.alias,
         is_default=wallet_data.is_default,
         status=True,
-        wallet_metadata=json.dumps(wallet_data.metadata)
-        if wallet_data.metadata
-        else None,
+        wallet_metadata=json.dumps(wallet_data.metadata) if wallet_data.metadata else None,
     )
 
     db.add(wallet)
@@ -207,14 +201,10 @@ async def get_wallet(
 ):
     """Get single wallet details."""
     wallet = (
-        db.query(Wallet)
-        .filter(Wallet.id == wallet_id, Wallet.user_id == current_user.id)
-        .first()
+        db.query(Wallet).filter(Wallet.id == wallet_id, Wallet.user_id == current_user.id).first()
     )
     if not wallet:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Wallet not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Wallet not found")
 
     import json
 
@@ -239,14 +229,10 @@ async def update_wallet(
 ):
     """Update wallet metadata."""
     wallet = (
-        db.query(Wallet)
-        .filter(Wallet.id == wallet_id, Wallet.user_id == current_user.id)
-        .first()
+        db.query(Wallet).filter(Wallet.id == wallet_id, Wallet.user_id == current_user.id).first()
     )
     if not wallet:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Wallet not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Wallet not found")
 
     # If setting as default, unset other defaults for this provider
     if wallet_data.is_default is True:
@@ -263,9 +249,7 @@ async def update_wallet(
     for key, value in update_data.items():
         if key == "metadata" and value is not None:
             # Merge metadata
-            existing = (
-                json.loads(wallet.wallet_metadata) if wallet.wallet_metadata else {}
-            )
+            existing = json.loads(wallet.wallet_metadata) if wallet.wallet_metadata else {}
             wallet.wallet_metadata = json.dumps({**existing, **value})
         else:
             setattr(wallet, key, value)
@@ -340,14 +324,10 @@ async def delete_wallet(
 ):
     """Soft delete a wallet (mark as inactive)."""
     wallet = (
-        db.query(Wallet)
-        .filter(Wallet.id == wallet_id, Wallet.user_id == current_user.id)
-        .first()
+        db.query(Wallet).filter(Wallet.id == wallet_id, Wallet.user_id == current_user.id).first()
     )
     if not wallet:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Wallet not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Wallet not found")
 
     wallet.status = False
     if wallet.is_default:

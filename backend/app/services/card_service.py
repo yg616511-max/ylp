@@ -35,18 +35,12 @@ class CardService:
         return card
 
     def list_cards(self, user_id: int):
-        return (
-            self.db.query(Card)
-            .filter(Card.user_id == user_id, Card.status == True)
-            .all()
-        )
+        return self.db.query(Card).filter(Card.user_id == user_id, Card.status == True).all()
 
     def update_card(self, card_id: int, updates: dict):
         current_user = get_current_user()
         card = (
-            self.db.query(Card)
-            .filter(Card.id == card_id, Card.user_id == current_user.id)
-            .first()
+            self.db.query(Card).filter(Card.id == card_id, Card.user_id == current_user.id).first()
         )
         if card:
             for key, value in updates.items():

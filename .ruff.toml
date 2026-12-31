@@ -1,4 +1,4 @@
 line-length = 100
-exclude = ["ghost-billing-lab"]
+exclude = ["ghost-billing-lab", ".venv", "venv"]
 [lint]
-ignore = ["RUF013","F841","BLE001","EXE001","B017","E722","SIM115","RUF059"]
+ignore = ["EXE001","BLE001","RUF013","F841","B017","E722","SIM115","RUF059"]

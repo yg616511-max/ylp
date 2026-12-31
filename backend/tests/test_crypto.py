@@ -294,6 +294,4 @@ class TestEncryptionIntegration:
 
         decrypted_id = decrypt_sensitive(wallet.provider_user_id_encrypted)
         assert decrypted_id == provider_user_id
-        assert wallet.provider_user_id_hash == hash_provider_user_id(
-            provider, provider_user_id
-        )
+        assert wallet.provider_user_id_hash == hash_provider_user_id(provider, provider_user_id)

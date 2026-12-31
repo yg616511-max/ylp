@@ -48,26 +48,20 @@ def upgrade() -> None:
     op.create_index("ix_cards_card_number_hash", "cards", ["card_number_hash"])
 
     # Set defaults
-    op.execute(
-        "UPDATE cards SET card_number_hash = '', is_default = 0, updated_at = created_at"
-    )
+    op.execute("UPDATE cards SET card_number_hash = '', is_default = 0, updated_at = created_at")
     op.alter_column("cards", "card_number_hash", nullable=False)
     op.alter_column("cards", "is_default", nullable=False)
     op.alter_column("cards", "updated_at", nullable=False)
 
     # --- wallets table updates ---
-    op.add_column(
-        "wallets", sa.Column("provider_user_id_hash", sa.String(64), nullable=True)
-    )
+    op.add_column("wallets", sa.Column("provider_user_id_hash", sa.String(64), nullable=True))
     op.add_column("wallets", sa.Column("alias", sa.String(50), nullable=True))
     op.add_column("wallets", sa.Column("is_default", sa.Boolean(), nullable=True))
     op.add_column("wallets", sa.Column("wallet_metadata", sa.Text(), nullable=True))
     op.add_column("wallets", sa.Column("updated_at", sa.DateTime(), nullable=True))
 
     # Create index on provider_user_id_hash
-    op.create_index(
-        "ix_wallets_provider_user_id_hash", "wallets", ["provider_user_id_hash"]
-    )
+    op.create_index("ix_wallets_provider_user_id_hash", "wallets", ["provider_user_id_hash"])
 
     # Set defaults
     op.execute(
@@ -85,12 +79,8 @@ def upgrade() -> None:
     )
 
     # --- transactions table updates ---
-    op.add_column(
-        "transactions", sa.Column("transaction_type", sa.String(20), nullable=True)
-    )
-    op.add_column(
-        "transactions", sa.Column("reference_id", sa.String(100), nullable=True)
-    )
+    op.add_column("transactions", sa.Column("transaction_type", sa.String(20), nullable=True))
+    op.add_column("transactions", sa.Column("reference_id", sa.String(100), nullable=True))
     op.add_column("transactions", sa.Column("description", sa.Text(), nullable=True))
     op.add_column("transactions", sa.Column("fee", sa.Float(), nullable=True))
     op.add_column("transactions", sa.Column("metadata", sa.Text(), nullable=True))
@@ -112,49 +102,25 @@ def upgrade() -> None:
 
     # --- crypto_orders table updates ---
     op.add_column("crypto_orders", sa.Column("total_usdt", sa.Float(), nullable=True))
-    op.add_column(
-        "crypto_orders", sa.Column("idempotency_key", sa.String(100), nullable=True)
-    )
+    op.add_column("crypto_orders", sa.Column("idempotency_key", sa.String(100), nullable=True))
     op.add_column("crypto_orders", sa.Column("exchange", sa.String(20), nullable=True))
     op.add_column("crypto_orders", sa.Column("symbol", sa.String(20), nullable=True))
-    op.add_column(
-        "crypto_orders", sa.Column("exchange_order_id", sa.String(100), nullable=True)
-    )
-    op.add_column(
-        "crypto_orders", sa.Column("client_order_id", sa.String(100), nullable=True)
-    )
+    op.add_column("crypto_orders", sa.Column("exchange_order_id", sa.String(100), nullable=True))
+    op.add_column("crypto_orders", sa.Column("client_order_id", sa.String(100), nullable=True))
     op.add_column("crypto_orders", sa.Column("side", sa.String(10), nullable=True))
-    op.add_column(
-        "crypto_orders", sa.Column("order_type", sa.String(10), nullable=True)
-    )
+    op.add_column("crypto_orders", sa.Column("order_type", sa.String(10), nullable=True))
     op.add_column("crypto_orders", sa.Column("price", sa.Float(), nullable=True))
     op.add_column("crypto_orders", sa.Column("orig_qty", sa.Float(), nullable=True))
     op.add_column("crypto_orders", sa.Column("executed_qty", sa.Float(), nullable=True))
-    op.add_column(
-        "crypto_orders", sa.Column("cummulative_quote_qty", sa.Float(), nullable=True)
-    )
+    op.add_column("crypto_orders", sa.Column("cummulative_quote_qty", sa.Float(), nullable=True))
     op.add_column("crypto_orders", sa.Column("avg_price", sa.Float(), nullable=True))
-    op.add_column(
-        "crypto_orders", sa.Column("withdrawal_id", sa.String(100), nullable=True)
-    )
-    op.add_column(
-        "crypto_orders", sa.Column("withdrawal_address", sa.String(200), nullable=True)
-    )
-    op.add_column(
-        "crypto_orders", sa.Column("withdrawal_network", sa.String(20), nullable=True)
-    )
-    op.add_column(
-        "crypto_orders", sa.Column("withdrawal_tx_hash", sa.String(100), nullable=True)
-    )
-    op.add_column(
-        "crypto_orders", sa.Column("withdrawal_status", sa.String(30), nullable=True)
-    )
-    op.add_column(
-        "crypto_orders", sa.Column("updated_at", sa.DateTime(), nullable=True)
-    )
-    op.add_column(
-        "crypto_orders", sa.Column("submitted_at", sa.DateTime(), nullable=True)
-    )
+    op.add_column("crypto_orders", sa.Column("withdrawal_id", sa.String(100), nullable=True))
+    op.add_column("crypto_orders", sa.Column("withdrawal_address", sa.String(200), nullable=True))
+    op.add_column("crypto_orders", sa.Column("withdrawal_network", sa.String(20), nullable=True))
+    op.add_column("crypto_orders", sa.Column("withdrawal_tx_hash", sa.String(100), nullable=True))
+    op.add_column("crypto_orders", sa.Column("withdrawal_status", sa.String(30), nullable=True))
+    op.add_column("crypto_orders", sa.Column("updated_at", sa.DateTime(), nullable=True))
+    op.add_column("crypto_orders", sa.Column("submitted_at", sa.DateTime(), nullable=True))
     op.add_column("crypto_orders", sa.Column("filled_at", sa.DateTime(), nullable=True))
     op.add_column(
         "crypto_orders",
@@ -165,17 +131,11 @@ def upgrade() -> None:
         sa.Column("withdrawal_confirmed_at", sa.DateTime(), nullable=True),
     )
     op.add_column("crypto_orders", sa.Column("error_message", sa.Text(), nullable=True))
-    op.add_column(
-        "crypto_orders", sa.Column("retry_count", sa.Integer(), nullable=True)
-    )
+    op.add_column("crypto_orders", sa.Column("retry_count", sa.Integer(), nullable=True))
 
     # Create indexes
-    op.create_index(
-        "ix_crypto_order_user_status", "crypto_orders", ["user_id", "status"]
-    )
-    op.create_index(
-        "ix_crypto_order_exchange_order", "crypto_orders", ["exchange_order_id"]
-    )
+    op.create_index("ix_crypto_order_user_status", "crypto_orders", ["user_id", "status"])
+    op.create_index("ix_crypto_order_exchange_order", "crypto_orders", ["exchange_order_id"])
     op.create_index("ix_crypto_order_withdrawal", "crypto_orders", ["withdrawal_id"])
     op.create_index("ix_crypto_order_updated_at", "crypto_orders", ["updated_at"])
 
@@ -250,9 +210,7 @@ def downgrade() -> None:
     op.drop_index("ix_crypto_order_user_status", table_name="crypto_orders")
 
     # Drop unique constraint
-    op.drop_constraint(
-        "uq_crypto_order_idempotency_key", "crypto_orders", type_="unique"
-    )
+    op.drop_constraint("uq_crypto_order_idempotency_key", "crypto_orders", type_="unique")
 
     # Drop columns from crypto_orders
     op.drop_column("crypto_orders", "retry_count")

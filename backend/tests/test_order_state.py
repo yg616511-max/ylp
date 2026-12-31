@@ -75,17 +75,13 @@ class TestValidTransitions:
 
     def test_created_has_valid_transitions(self):
         """Test CREATED state has valid transitions."""
-        transitions = [
-            e for (s, e) in VALID_TRANSITIONS if s == CryptoOrderState.CREATED
-        ]
+        transitions = [e for (s, e) in VALID_TRANSITIONS if s == CryptoOrderState.CREATED]
         assert CryptoOrderEvent.SUBMIT in transitions
         assert CryptoOrderEvent.CANCEL in transitions
 
     def test_submitted_has_valid_transitions(self):
         """Test SUBMITTED state has valid transitions."""
-        transitions = [
-            e for (s, e) in VALID_TRANSITIONS if s == CryptoOrderState.SUBMITTED
-        ]
+        transitions = [e for (s, e) in VALID_TRANSITIONS if s == CryptoOrderState.SUBMITTED]
         assert CryptoOrderEvent.FILL in transitions
         assert CryptoOrderEvent.PARTIAL_FILL in transitions
         assert CryptoOrderEvent.CANCEL in transitions
@@ -143,21 +139,13 @@ class TestOrderStateMachine:
     def test_can_transition(self, db_session: Session):
         """Test checking if transition is valid."""
         machine = OrderStateMachine(db_session)
-        assert (
-            machine.can_transition(CryptoOrderState.CREATED, CryptoOrderEvent.SUBMIT)
-            is True
-        )
-        assert (
-            machine.can_transition(CryptoOrderState.CREATED, CryptoOrderEvent.FILL)
-            is False
-        )
+        assert machine.can_transition(CryptoOrderState.CREATED, CryptoOrderEvent.SUBMIT) is True
+        assert machine.can_transition(CryptoOrderState.CREATED, CryptoOrderEvent.FILL) is False
 
     def test_transition_returns_new_state(self, db_session: Session):
         """Test transition returns the new state."""
         machine = OrderStateMachine(db_session)
-        new_state = machine.transition(
-            CryptoOrderState.CREATED, CryptoOrderEvent.SUBMIT
-        )
+        new_state = machine.transition(CryptoOrderState.CREATED, CryptoOrderEvent.SUBMIT)
         assert new_state == CryptoOrderState.SUBMITTING
 
     def test_invalid_transition_raises_error(self, db_session: Session):
@@ -225,9 +213,7 @@ class TestOrderService:
                 usdt_amount=Decimal(0),
                 idempotency_key=idem_key,
             )
-        assert "already exists" in str(exc_info.value) or "UNIQUE constraint" in str(
-            exc_info.value
-        )
+        assert "already exists" in str(exc_info.value) or "UNIQUE constraint" in str(exc_info.value)
 
     def test_get_order(self, db_session: Session):
         """Test getting order by ID."""

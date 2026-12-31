@@ -177,9 +177,7 @@ class RedisIdempotencyStore(IdempotencyStore):
 class RetryExecutor:
     """Executes functions with retry logic and idempotency."""
 
-    def __init__(
-        self, config: RetryConfig = None, idempotency_store: IdempotencyStore = None
-    ):
+    def __init__(self, config: RetryConfig = None, idempotency_store: IdempotencyStore = None):
         self.config = config or RetryConfig()
         self.idempotency_store = idempotency_store or InMemoryIdempotencyStore()
         self._circuit_breakers: dict[str, CircuitBreaker] = {}
@@ -264,9 +262,7 @@ class RetryExecutor:
 
                 # Success - store idempotency result
                 if idempotency_key:
-                    await self.idempotency_store.set(
-                        idempotency_key, result, idempotency_ttl
-                    )
+                    await self.idempotency_store.set(idempotency_key, result, idempotency_ttl)
 
                 if self.config.on_success:
                     self.config.on_success(result)
@@ -275,9 +271,7 @@ class RetryExecutor:
 
             except Exception as e:
                 last_exception = e
-                logger.warning(
-                    f"Attempt {attempt + 1}/{self.config.max_attempts} failed: {e}"
-                )
+                logger.warning(f"Attempt {attempt + 1}/{self.config.max_attempts} failed: {e}")
 
                 if self.config.on_retry:
                     self.config.on_retry(e, attempt)
@@ -359,9 +353,7 @@ class CircuitBreaker:
         self.last_failure_time: float | None = None
         self.success_count = 0
         self._lock = asyncio.Lock()
-        self._just_reopened = (
-            False  # Prevent immediate re-transition from HALF_OPEN failure
-        )
+        self._just_reopened = False  # Prevent immediate re-transition from HALF_OPEN failure
 
     async def call(self, func: Callable[..., T], *args, **kwargs) -> T:
         """Execute function with circuit breaker protection (async version)."""
@@ -425,9 +417,7 @@ class CircuitBreaker:
         self.failure_count = 0
         if self.state == CircuitState.HALF_OPEN:
             self.success_count += 1
-            if (
-                self.success_count >= 1
-            ):  # Require 1 success to close (test compatibility)
+            if self.success_count >= 1:  # Require 1 success to close (test compatibility)
                 self.state = CircuitState.CLOSED
                 self.success_count = 0
                 logger.info(f"Circuit breaker {self.name} CLOSED")
@@ -440,9 +430,7 @@ class CircuitBreaker:
         self.failure_count = 0
         if self.state == CircuitState.HALF_OPEN:
             self.success_count += 1
-            if (
-                self.success_count >= 1
-            ):  # Require 1 success to close (test compatibility)
+            if self.success_count >= 1:  # Require 1 success to close (test compatibility)
                 self.state = CircuitState.CLOSED
                 self.success_count = 0
                 logger.info(f"Circuit breaker {self.name} CLOSED")
@@ -455,9 +443,7 @@ class CircuitBreaker:
             self._state = CircuitState.OPEN
             self.success_count = 0
             self._just_reopened = True
-            logger.warning(
-                f"Circuit breaker {self.name} REOPENED from HALF_OPEN after failure"
-            )
+            logger.warning(f"Circuit breaker {self.name} REOPENED from HALF_OPEN after failure")
         elif self.failure_count >= self.failure_threshold:
             self._state = CircuitState.OPEN
             logger.warning(
@@ -517,9 +503,7 @@ def retryable(
             idempotency_key = None
             if idempotency_key_param and idempotency_key_param in kwargs:
                 idempotency_key = kwargs[idempotency_key_param]
-            return await executor.execute(
-                func, *args, idempotency_key=idempotency_key, **kwargs
-            )
+            return await executor.execute(func, *args, idempotency_key=idempotency_key, **kwargs)
 
         @functools.wraps(func)
         def sync_wrapper(*args, **kwargs):
@@ -536,17 +520,13 @@ def retryable(
                 with concurrent.futures.ThreadPoolExecutor() as pool:
                     future = pool.submit(
                         asyncio.run,
-                        executor.execute(
-                            func, *args, idempotency_key=idempotency_key, **kwargs
-                        ),
+                        executor.execute(func, *args, idempotency_key=idempotency_key, **kwargs),
                     )
                     return future.result()
             except RuntimeError:
                 # No running loop, safe to use asyncio.run
                 return asyncio.run(
-                    executor.execute(
-                        func, *args, idempotency_key=idempotency_key, **kwargs
-                    )
+                    executor.execute(func, *args, idempotency_key=idempotency_key, **kwargs)
                 )
 
         if asyncio.iscoroutinefunction(func):

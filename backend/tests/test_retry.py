@@ -51,9 +51,7 @@ class TestRetryPolicy:
 
     def test_exponential_backoff(self):
         """Test exponential backoff delays."""
-        config = RetryConfig(
-            policy=RetryPolicy.EXPONENTIAL, base_delay=1.0, jitter=False
-        )
+        config = RetryConfig(policy=RetryPolicy.EXPONENTIAL, base_delay=1.0, jitter=False)
         executor = RetryExecutor(config)
 
         delays = [executor._calculate_delay(attempt) for attempt in range(5)]
@@ -132,9 +130,7 @@ class TestRetryExecutor:
         config = RetryConfig(max_attempts=3, base_delay=0.01, jitter=False)
         executor = RetryExecutor(config)
 
-        mock_func = AsyncMock(
-            side_effect=[ValueError("fail"), ValueError("fail"), "success"]
-        )
+        mock_func = AsyncMock(side_effect=[ValueError("fail"), ValueError("fail"), "success"])
         result = await executor.execute(mock_func)
 
         assert result == "success"
@@ -176,9 +172,7 @@ class TestRetryExecutor:
         executor = RetryExecutor(config)
 
         mock_func = AsyncMock(side_effect=[ValueError("retryable"), "success"])
-        result = await executor.execute(
-            mock_func, retryable_exceptions=(ValueError, TypeError)
-        )
+        result = await executor.execute(mock_func, retryable_exceptions=(ValueError, TypeError))
 
         assert result == "success"
         assert mock_func.call_count == 2

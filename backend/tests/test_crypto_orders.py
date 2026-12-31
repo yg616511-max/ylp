@@ -29,9 +29,7 @@ class TestCryptoOrdersCreate:
         assert data["side"] == "BUY"
         assert data["idempotency_key"] is not None
 
-    def test_create_order_with_wallet(
-        self, client: TestClient, auth_headers, test_wallet
-    ):
+    def test_create_order_with_wallet(self, client: TestClient, auth_headers, test_wallet):
         """Test creating crypto order with wallet payment."""
         response = client.post(
             "/crypto/orders",
@@ -48,9 +46,7 @@ class TestCryptoOrdersCreate:
         assert data["total_usdt"] == 50.0
         assert data["exchange"] == "huobi"
 
-    def test_create_order_idempotency(
-        self, client: TestClient, auth_headers, test_card
-    ):
+    def test_create_order_idempotency(self, client: TestClient, auth_headers, test_card):
         """Test idempotent order creation."""
         idempotency_key = "test_idem_unique_123"
 
@@ -83,9 +79,7 @@ class TestCryptoOrdersCreate:
         assert "already exists" in response2.json()["detail"].lower()
         assert str(order_id_1) in response2.json()["detail"]
 
-    def test_create_order_invalid_amount(
-        self, client: TestClient, auth_headers, test_card
-    ):
+    def test_create_order_invalid_amount(self, client: TestClient, auth_headers, test_card):
         """Test creating order with invalid amount."""
         response = client.post(
             "/crypto/orders",
@@ -98,9 +92,7 @@ class TestCryptoOrdersCreate:
         )
         assert response.status_code == 422
 
-    def test_create_order_invalid_payment_method(
-        self, client: TestClient, auth_headers, test_card
-    ):
+    def test_create_order_invalid_payment_method(self, client: TestClient, auth_headers, test_card):
         """Test creating order with invalid payment method."""
         response = client.post(
             "/crypto/orders",
@@ -161,9 +153,7 @@ class TestCryptoOrdersList:
         assert "orders" in data
         assert all(o["exchange"] == "binance" for o in data["orders"])
 
-    def test_list_orders_pagination(
-        self, client: TestClient, auth_headers, db_session, test_user
-    ):
+    def test_list_orders_pagination(self, client: TestClient, auth_headers, db_session, test_user):
         """Test order pagination."""
         from app.core.models import CryptoOrder
 
@@ -197,9 +187,7 @@ class TestCryptoOrdersGet:
 
     def test_get_order(self, client: TestClient, auth_headers, test_crypto_order):
         """Test getting order details."""
-        response = client.get(
-            f"/crypto/orders/{test_crypto_order.id}", headers=auth_headers
-        )
+        response = client.get(f"/crypto/orders/{test_crypto_order.id}", headers=auth_headers)
         assert response.status_code == 200
         data = response.json()
         assert data["id"] == test_crypto_order.id
@@ -214,9 +202,7 @@ class TestCryptoOrdersGet:
 class TestCryptoOrdersRetry:
     """Test retrying crypto orders."""
 
-    def test_retry_failed_order(
-        self, client: TestClient, auth_headers, db_session, test_user
-    ):
+    def test_retry_failed_order(self, client: TestClient, auth_headers, db_session, test_user):
         """Test retrying a failed order."""
         from app.core.models import CryptoOrder
 
@@ -241,9 +227,7 @@ class TestCryptoOrdersRetry:
         assert response.json()["status"] == "CREATED"
         assert response.json()["retry_count"] == 1
 
-    def test_retry_non_retryable_order(
-        self, client: TestClient, auth_headers, test_crypto_order
-    ):
+    def test_retry_non_retryable_order(self, client: TestClient, auth_headers, test_crypto_order):
         """Test retrying a non-retryable order without force."""
         response = client.post(
             f"/crypto/orders/{test_crypto_order.id}/retry",
@@ -253,9 +237,7 @@ class TestCryptoOrdersRetry:
         assert response.status_code == 400
         assert "not retryable" in response.json()["detail"].lower()
 
-    def test_retry_with_force(
-        self, client: TestClient, auth_headers, test_crypto_order
-    ):
+    def test_retry_with_force(self, client: TestClient, auth_headers, test_crypto_order):
         """Test retrying with force=true."""
         response = client.post(
             f"/crypto/orders/{test_crypto_order.id}/retry",
@@ -269,9 +251,7 @@ class TestCryptoOrdersRetry:
 class TestCryptoOrdersCancel:
     """Test cancelling crypto orders."""
 
-    def test_cancel_creatable_order(
-        self, client: TestClient, auth_headers, test_crypto_order
-    ):
+    def test_cancel_creatable_order(self, client: TestClient, auth_headers, test_crypto_order):
         """Test cancelling a CREATED order."""
         response = client.post(
             f"/crypto/orders/{test_crypto_order.id}/cancel",

@@ -103,9 +103,7 @@ class TestCardsBind:
         assert response.status_code == 400
         assert "already exists" in response.json()["detail"].lower()
 
-    def test_bind_card_max_limit(
-        self, client: TestClient, auth_headers, db_session, test_user
-    ):
+    def test_bind_card_max_limit(self, client: TestClient, auth_headers, db_session, test_user):
         """Test binding more than 10 cards."""
         from app.core.models import Card
         from app.core.utils.crypto import encrypt_sensitive, hash_card_number

@@ -104,9 +104,7 @@ async def bind_card(
     """Bind a new bank card (encrypts full card number, stores last4 only in plain)."""
     # Check if user already has too many cards
     existing_count = (
-        db.query(Card)
-        .filter(Card.user_id == current_user.id, Card.status == True)
-        .count()
+        db.query(Card).filter(Card.user_id == current_user.id, Card.status == True).count()
     )
     if existing_count >= 10:
         raise HTTPException(
@@ -135,9 +133,9 @@ async def bind_card(
 
     # If setting as default, unset other defaults
     if card_data.is_default:
-        db.query(Card).filter(
-            Card.user_id == current_user.id, Card.is_default == True
-        ).update({"is_default": False})
+        db.query(Card).filter(Card.user_id == current_user.id, Card.is_default == True).update(
+            {"is_default": False}
+        )
 
     # Encrypt full card number
     card_number_hash = Card.hash_card_number(card_data.card_number)
@@ -145,9 +143,7 @@ async def bind_card(
 
     # Encrypt cardholder name if provided
     encrypted_cardholder_name = (
-        encrypt_sensitive(card_data.cardholder_name)
-        if card_data.cardholder_name
-        else None
+        encrypt_sensitive(card_data.cardholder_name) if card_data.cardholder_name else None
     )
 
     # Create card record
@@ -221,15 +217,9 @@ async def get_card(
     current_user: User = Depends(get_current_active_user),
 ):
     """Get single card details."""
-    card = (
-        db.query(Card)
-        .filter(Card.id == card_id, Card.user_id == current_user.id)
-        .first()
-    )
+    card = db.query(Card).filter(Card.id == card_id, Card.user_id == current_user.id).first()
     if not card:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Card not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found")
 
     return CardResponse(
         id=card.id,
@@ -255,21 +245,15 @@ async def update_card(
     current_user: User = Depends(get_current_active_user),
 ):
     """Update card metadata (not card number)."""
-    card = (
-        db.query(Card)
-        .filter(Card.id == card_id, Card.user_id == current_user.id)
-        .first()
-    )
+    card = db.query(Card).filter(Card.id == card_id, Card.user_id == current_user.id).first()
     if not card:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Card not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found")
 
     # If setting as default, unset other defaults
     if card_data.is_default is True:
-        db.query(Card).filter(
-            Card.user_id == current_user.id, Card.is_default == True
-        ).update({"is_default": False})
+        db.query(Card).filter(Card.user_id == current_user.id, Card.is_default == True).update(
+            {"is_default": False}
+        )
 
     # Update allowed fields
     update_data = card_data.dict(exclude_unset=True)
@@ -304,9 +288,7 @@ async def set_default_card(
     """Set a card as the default payment method."""
     card = (
         db.query(Card)
-        .filter(
-            Card.id == card_id, Card.user_id == current_user.id, Card.status == True
-        )
+        .filter(Card.id == card_id, Card.user_id == current_user.id, Card.status == True)
         .first()
     )
     if not card:
@@ -315,9 +297,9 @@ async def set_default_card(
         )
 
     # Unset other defaults
-    db.query(Card).filter(
-        Card.user_id == current_user.id, Card.is_default == True
-    ).update({"is_default": False})
+    db.query(Card).filter(Card.user_id == current_user.id, Card.is_default == True).update(
+        {"is_default": False}
+    )
     card.is_default = True
     db.commit()
     db.refresh(card)
@@ -345,15 +327,9 @@ async def delete_card(
     current_user: User = Depends(get_current_active_user),
 ):
     """Soft delete a card (mark as inactive)."""
-    card = (
-        db.query(Card)
-        .filter(Card.id == card_id, Card.user_id == current_user.id)
-        .first()
-    )
+    card = db.query(Card).filter(Card.id == card_id, Card.user_id == current_user.id).first()
     if not card:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Card not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found")
 
     card.status = False
     if card.is_default:
@@ -370,9 +346,7 @@ async def verify_card(
     """Verify card by charging a small amount (placeholder for actual verification flow)."""
     card = (
         db.query(Card)
-        .filter(
-            Card.id == card_id, Card.user_id == current_user.id, Card.status == True
-        )
+        .filter(Card.id == card_id, Card.user_id == current_user.id, Card.status == True)
         .first()
     )
     if not card:

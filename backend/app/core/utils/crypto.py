@@ -49,9 +49,7 @@ def encrypt_sensitive(plaintext: str, associated_data: str | None = None) -> str
     aad = associated_data.encode("utf-8") if associated_data else None
 
     # Encrypt
-    cipher = Cipher(
-        algorithms.AES(AES_KEY), modes.GCM(nonce), backend=default_backend()
-    )
+    cipher = Cipher(algorithms.AES(AES_KEY), modes.GCM(nonce), backend=default_backend())
     encryptor = cipher.encryptor()
 
     if aad:
@@ -89,9 +87,7 @@ def decrypt_sensitive(ciphertext_b64: str, associated_data: str | None = None) -
     aad = associated_data.encode("utf-8") if associated_data else None
 
     # Decrypt
-    cipher = Cipher(
-        algorithms.AES(AES_KEY), modes.GCM(nonce, tag), backend=default_backend()
-    )
+    cipher = Cipher(algorithms.AES(AES_KEY), modes.GCM(nonce, tag), backend=default_backend())
     decryptor = cipher.decryptor()
 
     if aad:
@@ -158,17 +154,13 @@ import hmac
 def hash_card_number(card_number: str) -> str:
     """Create a deterministic hash of card number for duplicate detection."""
     # Use HMAC-SHA256 with a fixed secret
-    secret = os.getenv("CARD_HASH_SECRET", "card_hash_secret_123456789012").encode(
-        "utf-8"
-    )
+    secret = os.getenv("CARD_HASH_SECRET", "card_hash_secret_123456789012").encode("utf-8")
     return hmac.new(secret, card_number.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def hash_provider_user_id(provider: str, provider_user_id: str) -> str:
     """Create a deterministic hash of provider user ID for duplicate detection."""
-    secret = os.getenv(
-        "PROVIDER_HASH_SECRET", "provider_hash_secret_123456789012"
-    ).encode("utf-8")
+    secret = os.getenv("PROVIDER_HASH_SECRET", "provider_hash_secret_123456789012").encode("utf-8")
     data = f"{provider}:{provider_user_id}".encode()
     return hmac.new(secret, data, hashlib.sha256).hexdigest()
 
@@ -182,14 +174,10 @@ def generate_idempotency_key(prefix: str = "idem") -> str:
 
 def verify_hmac(payload: str, signature: str, secret: str) -> bool:
     """Verify HMAC-SHA256 signature."""
-    expected = hmac.new(
-        secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
-    ).hexdigest()
+    expected = hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature)
 
 
 def generate_hmac(payload: str, secret: str) -> str:
     """Generate HMAC-SHA256 signature."""
-    return hmac.new(
-        secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
-    ).hexdigest()
+    return hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()

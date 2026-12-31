@@ -36,9 +36,7 @@ class CryptoOrderState(str, enum.Enum):
     PARTIALLY_FILLED = "partially_filled"  # Partially filled
     FILLED = "filled"  # Fully filled
     WITHDRAWING = "withdrawing"  # Initiating withdrawal to external address
-    WITHDRAWAL_PENDING = (
-        "withdrawal_pending"  # Withdrawal submitted, awaiting confirmation
-    )
+    WITHDRAWAL_PENDING = "withdrawal_pending"  # Withdrawal submitted, awaiting confirmation
     WITHDRAWAL_COMPLETED = "withdrawal_completed"  # Withdrawal confirmed on-chain
     COMPLETED = "completed"  # Fully completed (filled + withdrawn)
     CANCELLED = "cancelled"  # Cancelled by user or system
@@ -167,9 +165,7 @@ class OrderStateMachine:
         """Check if a transition is valid."""
         return (state, event) in VALID_TRANSITIONS
 
-    def transition(
-        self, state: CryptoOrderState, event: CryptoOrderEvent
-    ) -> CryptoOrderState:
+    def transition(self, state: CryptoOrderState, event: CryptoOrderEvent) -> CryptoOrderState:
         """Get the resulting state for a transition."""
         if not self.can_transition(state, event):
             raise StateTransitionError(state, event)
@@ -211,9 +207,9 @@ class OrderStateMachine:
         # Execute exit hooks for current state
         for hook in self._state_exit_hooks.get(current_state, []):
             try:
-                await hook(order, event, metadata) if asyncio.iscoroutinefunction(
-                    hook
-                ) else hook(order, event, metadata)
+                await hook(order, event, metadata) if asyncio.iscoroutinefunction(hook) else hook(
+                    order, event, metadata
+                )
             except Exception as e:
                 logger.error(f"Exit hook error for {current_state}: {e}")
 
@@ -235,18 +231,18 @@ class OrderStateMachine:
         # Execute transition hooks
         for hook in self._transition_hooks.get(event, []):
             try:
-                await hook(order, metadata) if asyncio.iscoroutinefunction(
-                    hook
-                ) else hook(order, metadata)
+                await hook(order, metadata) if asyncio.iscoroutinefunction(hook) else hook(
+                    order, metadata
+                )
             except Exception as e:
                 logger.error(f"Transition hook error for {event}: {e}")
 
         # Execute enter hooks for new state
         for hook in self._state_enter_hooks.get(new_state, []):
             try:
-                await hook(order, metadata) if asyncio.iscoroutinefunction(
-                    hook
-                ) else hook(order, metadata)
+                await hook(order, metadata) if asyncio.iscoroutinefunction(hook) else hook(
+                    order, metadata
+                )
             except Exception as e:
                 logger.error(f"Enter hook error for {new_state}: {e}")
 
@@ -332,9 +328,7 @@ class OrderService:
         """Register default hooks for common operations."""
 
         # On FILLED -> auto-initiate withdrawal if configured
-        self.state_machine.register_state_enter_hook(
-            CryptoOrderState.FILLED, self._on_filled
-        )
+        self.state_machine.register_state_enter_hook(CryptoOrderState.FILLED, self._on_filled)
 
         # On WITHDRAWAL_COMPLETED -> mark as COMPLETED
         self.state_machine.register_state_enter_hook(
@@ -357,17 +351,11 @@ class OrderService:
             f"Order {order.id} filled, amount: {order.usdc_amount} USDC + {order.usdt_amount} USDT"
         )
 
-    async def _on_withdrawal_completed(
-        self, order: CryptoOrder, metadata: dict | None = None
-    ):
+    async def _on_withdrawal_completed(self, order: CryptoOrder, metadata: dict | None = None):
         """Hook: When withdrawal confirmed, mark order as completed."""
-        await self.state_machine.execute_transition(
-            order, CryptoOrderEvent.SUBMIT, metadata
-        )
+        await self.state_machine.execute_transition(order, CryptoOrderEvent.SUBMIT, metadata)
 
-    async def _on_terminal_state(
-        self, order: CryptoOrder, metadata: dict | None = None
-    ):
+    async def _on_terminal_state(self, order: CryptoOrder, metadata: dict | None = None):
         """Hook: Notify on terminal states."""
         logger.warning(f"Order {order.id} entered terminal state: {order.status}")
 
@@ -411,11 +399,7 @@ class OrderService:
         return self.db.query(CryptoOrder).filter(CryptoOrder.id == order_id).first()
 
     def get_order_by_idempotency_key(self, key: str) -> CryptoOrder | None:
-        return (
-            self.db.query(CryptoOrder)
-            .filter(CryptoOrder.idempotency_key == key)
-            .first()
-        )
+        return self.db.query(CryptoOrder).filter(CryptoOrder.idempotency_key == key).first()
 
     def get_user_orders(
         self, user_id: int, states: list[CryptoOrderState] | None = None
@@ -465,9 +449,7 @@ class OrderService:
                 order, CryptoOrderEvent.PARTIAL_FILL, metadata
             )
         else:
-            await self.state_machine.execute_transition(
-                order, CryptoOrderEvent.FILL, metadata
-            )
+            await self.state_machine.execute_transition(order, CryptoOrderEvent.FILL, metadata)
         return order
 
     async def initiate_withdrawal(
@@ -482,40 +464,30 @@ class OrderService:
         if withdrawal_id:
             order.withdrawal_id = withdrawal_id
             self.db.commit()
-        await self.state_machine.execute_transition(
-            order, CryptoOrderEvent.WITHDRAWAL_SUBMITTED
-        )
+        await self.state_machine.execute_transition(order, CryptoOrderEvent.WITHDRAWAL_SUBMITTED)
         return order
 
-    async def confirm_withdrawal(
-        self, order_id: int, tx_hash: str | None = None
-    ) -> CryptoOrder:
+    async def confirm_withdrawal(self, order_id: int, tx_hash: str | None = None) -> CryptoOrder:
         """Transition: WITHDRAWAL_PENDING -> WITHDRAWAL_COMPLETED -> COMPLETED"""
         order = self.get_order(order_id)
         if not order:
             raise ValueError(f"Order {order_id} not found")
 
-        await self.state_machine.execute_transition(
-            order, CryptoOrderEvent.WITHDRAWAL_CONFIRMED
-        )
+        await self.state_machine.execute_transition(order, CryptoOrderEvent.WITHDRAWAL_CONFIRMED)
         if tx_hash:
             order.tx_hash = tx_hash
             self.db.commit()
         # The hook will transition to COMPLETED
         return order
 
-    async def cancel_order(
-        self, order_id: int, reason: str | None = None
-    ) -> CryptoOrder:
+    async def cancel_order(self, order_id: int, reason: str | None = None) -> CryptoOrder:
         """Transition: any active state -> CANCELLED"""
         order = self.get_order(order_id)
         if not order:
             raise ValueError(f"Order {order_id} not found")
 
         metadata = {"reason": reason} if reason else None
-        await self.state_machine.execute_transition(
-            order, CryptoOrderEvent.CANCEL, metadata
-        )
+        await self.state_machine.execute_transition(order, CryptoOrderEvent.CANCEL, metadata)
         return order
 
     async def mark_failed(self, order_id: int, error: str | None = None) -> CryptoOrder:
@@ -525,9 +497,7 @@ class OrderService:
             raise ValueError(f"Order {order_id} not found")
 
         metadata = {"error": error} if error else None
-        await self.state_machine.execute_transition(
-            order, CryptoOrderEvent.FAIL, metadata
-        )
+        await self.state_machine.execute_transition(order, CryptoOrderEvent.FAIL, metadata)
         return order
 
     async def retry_order(self, order_id: int) -> CryptoOrder:

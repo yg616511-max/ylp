@@ -151,9 +151,7 @@ class TestGenericHMACVerifier:
 
     def test_verify_valid(self):
         """Test generic HMAC verification."""
-        verifier = GenericHMACVerifier(
-            secret="shared_secret", header_name="X-Signature"
-        )
+        verifier = GenericHMACVerifier(secret="shared_secret", header_name="X-Signature")
         payload = '{"test": "data"}'
         signature = generate_hmac(payload, "shared_secret")
 

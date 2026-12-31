@@ -84,9 +84,7 @@ class CryptoOrderCreate(BaseModel):
     )
     payment_method_id: int = Field(..., description="Card ID or Wallet ID")
     exchange: str = Field("binance", pattern=r"^(binance|huobi)$")
-    symbol: str = Field(
-        "USDT/USDT", description="Trading symbol (USDT/USDT for spot buy)"
-    )
+    symbol: str = Field("USDT/USDT", description="Trading symbol (USDT/USDT for spot buy)")
     idempotency_key: str | None = Field(
         None, max_length=64, description="Client-generated idempotency key"
     )
@@ -138,9 +136,7 @@ class CryptoOrderRetry(BaseModel):
 # ===================== Helper Functions =====================
 
 
-def validate_payment_method(
-    db: Session, user_id: int, method: str, method_id: int
-) -> tuple:
+def validate_payment_method(db: Session, user_id: int, method: str, method_id: int) -> tuple:
     """Validate payment method belongs to user and is active."""
     if method == "card":
         obj = (
@@ -154,9 +150,7 @@ def validate_payment_method(
     elif method == "wallet":
         obj = (
             db.query(Wallet)
-            .filter(
-                Wallet.id == method_id, Wallet.user_id == user_id, Wallet.status == True
-            )
+            .filter(Wallet.id == method_id, Wallet.user_id == user_id, Wallet.status == True)
             .first()
         )
         if not obj:
@@ -234,15 +228,9 @@ async def create_transaction(
         reference_id=transaction.reference_id,
         description=transaction.description,
         fee=transaction.fee,
-        settled_at=transaction.settled_at.isoformat()
-        if transaction.settled_at
-        else None,
-        created_at=transaction.created_at.isoformat()
-        if transaction.created_at
-        else None,
-        updated_at=transaction.updated_at.isoformat()
-        if transaction.updated_at
-        else None,
+        settled_at=transaction.settled_at.isoformat() if transaction.settled_at else None,
+        created_at=transaction.created_at.isoformat() if transaction.created_at else None,
+        updated_at=transaction.updated_at.isoformat() if transaction.updated_at else None,
     )
 
 
@@ -321,15 +309,11 @@ async def get_transaction(
     """Get single transaction details."""
     transaction = (
         db.query(Transaction)
-        .filter(
-            Transaction.id == transaction_id, Transaction.user_id == current_user.id
-        )
+        .filter(Transaction.id == transaction_id, Transaction.user_id == current_user.id)
         .first()
     )
     if not transaction:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
 
     return TransactionResponse(
         id=transaction.id,
@@ -342,21 +326,13 @@ async def get_transaction(
         reference_id=transaction.reference_id,
         description=transaction.description,
         fee=transaction.fee,
-        settled_at=transaction.settled_at.isoformat()
-        if transaction.settled_at
-        else None,
-        created_at=transaction.created_at.isoformat()
-        if transaction.created_at
-        else None,
-        updated_at=transaction.updated_at.isoformat()
-        if transaction.updated_at
-        else None,
+        settled_at=transaction.settled_at.isoformat() if transaction.settled_at else None,
+        created_at=transaction.created_at.isoformat() if transaction.created_at else None,
+        updated_at=transaction.updated_at.isoformat() if transaction.updated_at else None,
     )
 
 
-@router.post(
-    "/transactions/{transaction_id}/cancel", response_model=TransactionResponse
-)
+@router.post("/transactions/{transaction_id}/cancel", response_model=TransactionResponse)
 async def cancel_transaction(
     transaction_id: int,
     db: Session = Depends(get_db),
@@ -365,15 +341,11 @@ async def cancel_transaction(
     """Cancel a pending transaction."""
     transaction = (
         db.query(Transaction)
-        .filter(
-            Transaction.id == transaction_id, Transaction.user_id == current_user.id
-        )
+        .filter(Transaction.id == transaction_id, Transaction.user_id == current_user.id)
         .first()
     )
     if not transaction:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
 
     if transaction.status not in ["pending", "processing"]:
         raise HTTPException(
@@ -396,15 +368,9 @@ async def cancel_transaction(
         reference_id=transaction.reference_id,
         description=transaction.description,
         fee=transaction.fee,
-        settled_at=transaction.settled_at.isoformat()
-        if transaction.settled_at
-        else None,
-        created_at=transaction.created_at.isoformat()
-        if transaction.created_at
-        else None,
-        updated_at=transaction.updated_at.isoformat()
-        if transaction.updated_at
-        else None,
+        settled_at=transaction.settled_at.isoformat() if transaction.settled_at else None,
+        created_at=transaction.created_at.isoformat() if transaction.created_at else None,
+        updated_at=transaction.updated_at.isoformat() if transaction.updated_at else None,
     )
 
 
@@ -576,9 +542,7 @@ async def get_crypto_order(
         .first()
     )
     if not order:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found")
 
     return CryptoOrderResponse(
         id=order.id,
@@ -622,9 +586,7 @@ async def retry_crypto_order(
         .first()
     )
     if not order:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found")
 
     retryable_states = ["FAILED", "SUBMITTING", "WITHDRAWING", "WITHDRAWAL_PENDING"]
     if order.status not in retryable_states and not retry_data.force:
@@ -687,9 +649,7 @@ async def cancel_crypto_order(
         .first()
     )
     if not order:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found")
 
     cancellable_states = [
         "CREATED",
@@ -748,9 +708,7 @@ async def get_crypto_order_audit(
         .first()
     )
     if not order:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Crypto order not found")
 
     from app.core.models import CryptoOrderAuditLog
 

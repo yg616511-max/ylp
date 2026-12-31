@@ -39,21 +39,13 @@ class PurchaseRequest(BaseModel):
     usdc_amount: float = Field(..., gt=0, description="USDC amount to purchase")
     usdt_amount: float = Field(..., ge=0, description="USDT amount to purchase")
     wallet_id: int | None = Field(None, description="Wallet ID to use for payment")
-    symbol: str = Field(
-        "USDCUSDT", description="Trading symbol (e.g., USDCUSDT, USDTUSDC)"
-    )
-    auto_withdraw: bool = Field(
-        True, description="Automatically withdraw to configured address"
-    )
-    target_address: str | None = Field(
-        None, description="Override target withdrawal address"
-    )
+    symbol: str = Field("USDCUSDT", description="Trading symbol (e.g., USDCUSDT, USDTUSDC)")
+    auto_withdraw: bool = Field(True, description="Automatically withdraw to configured address")
+    target_address: str | None = Field(None, description="Override target withdrawal address")
     target_network: str | None = Field(
         None, description="Target network (ERC20, TRC20, BEP20, etc.)"
     )
-    idempotency_key: str | None = Field(
-        None, description="Idempotency key for safe retries"
-    )
+    idempotency_key: str | None = Field(None, description="Idempotency key for safe retries")
 
     @validator("usdc_amount", "usdt_amount")
     def validate_amounts(cls, v):
@@ -133,9 +125,7 @@ class CallbackRequest(BaseModel):
 # ===================== Routes =====================
 
 
-@router.post(
-    "/purchase", response_model=PurchaseResponse, status_code=status.HTTP_201_CREATED
-)
+@router.post("/purchase", response_model=PurchaseResponse, status_code=status.HTTP_201_CREATED)
 async def purchase_crypto(
     request: PurchaseRequest,
     background_tasks: BackgroundTasks,
@@ -188,9 +178,7 @@ async def purchase_crypto(
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.post(
-    "/orders", response_model=OrderStatusResponse, status_code=status.HTTP_201_CREATED
-)
+@router.post("/orders", response_model=OrderStatusResponse, status_code=status.HTTP_201_CREATED)
 async def create_crypto_order(
     request: CryptoOrderCreateRequest,
     current_user=Depends(get_current_user),
@@ -213,9 +201,7 @@ async def create_crypto_order(
         )
 
         # Check for existing order with same idempotency key
-        existing = crypto_service.order_service.get_order_by_idempotency_key(
-            idempotency_key
-        )
+        existing = crypto_service.order_service.get_order_by_idempotency_key(idempotency_key)
         if existing:
             raise HTTPException(
                 status_code=409,
@@ -329,9 +315,7 @@ async def list_orders(
             try:
                 states = [CryptoOrderState(status_filter)]
             except ValueError:
-                raise HTTPException(
-                    status_code=400, detail=f"Invalid status: {status_filter}"
-                )
+                raise HTTPException(status_code=400, detail=f"Invalid status: {status_filter}")
 
         orders = crypto_service.get_user_orders(current_user.id, states)
 
@@ -342,9 +326,7 @@ async def list_orders(
         total = len(orders)
         orders = orders[offset : offset + limit]
 
-        return OrderListResponse(
-            orders=[_order_to_response(o) for o in orders], total=total
-        )
+        return OrderListResponse(orders=[_order_to_response(o) for o in orders], total=total)
     except Exception as e:
         logger.error(f"List orders failed: {e}")
         raise HTTPException(status_code=400, detail=str(e))
@@ -451,9 +433,7 @@ async def cancel_order(
         order = await crypto_service.order_service.cancel_order(order_id, reason)
         return _order_to_response(order)
     except StateTransitionError:
-        raise HTTPException(
-            status_code=400, detail="Order in current state cannot be cancelled"
-        )
+        raise HTTPException(status_code=400, detail="Order in current state cannot be cancelled")
     except Exception as e:
         logger.error(f"Cancel failed for order {order_id}: {e}")
         raise HTTPException(status_code=400, detail=str(e))
